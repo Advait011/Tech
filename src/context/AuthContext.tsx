@@ -4,9 +4,17 @@ import {
   useEffect,
   useState,
   useCallback,
-  useRef,
   type ReactNode,
 } from 'react';
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import { auth, googleAuthProvider } from '../lib/firebase';
 
 interface DbUser {
   id: number;
@@ -16,13 +24,11 @@ interface DbUser {
 }
 
 interface AuthContextValue {
+  firebaseUser: User | null;
   dbUser: DbUser | null;
   loading: boolean;
-  needsSetup: boolean;
-  adminEmailHint: string;
   error: string | null;
-  signInWithCredentials: (email: string, password: string) => Promise<void>;
-  setupAdminPassword: (email: string, password: string) => Promise<void>;
+  signInWithGmail: () => Promise<void>;
   logout: () => Promise<void>;
   getToken: () => Promise<string | null>;
 }
@@ -30,119 +36,138 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [dbUser, setDbUser] = useState<DbUser | null>(null);
   const [loading, setLoading] = useState(true);
-  const [needsSetup, setNeedsSetup] = useState(false);
-  const [adminEmailHint, setAdminEmailHint] = useState('salartechmedia@gmail.com');
   const [error, setError] = useState<string | null>(null);
 
-  // Store Bearer session token strictly in memory (never localStorage or sessionStorage)
-  const sessionTokenRef = useRef<string | null>(null);
+  const syncWithBackend = useCallback(async (user: User | null) => {
+    if (!user) {
+      setDbUser(null);
+      setLoading(false);
+      return;
+    }
 
-  const checkStatus = useCallback(async () => {
     try {
-      const res = await fetch('/api/auth/status');
-      if (res.ok) {
-        const payload = (await res.json()) as {
-          needsSetup?: boolean;
-          adminEmail?: string;
-        };
-        setNeedsSetup(Boolean(payload.needsSetup));
-        if (payload.adminEmail) {
-          setAdminEmailHint(payload.adminEmail);
-        }
+      const token = await user.getIdToken();
+      const res = await fetch('/api/auth/me', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      const contentType = res.headers.get('content-type') || '';
+      const payload = contentType.includes('application/json')
+        ? await res.json().catch(() => null)
+        : null;
+
+      if (!res.ok) {
+        const message =
+          payload && typeof payload.error === 'string'
+            ? payload.error
+            : `Server verification failed (HTTP ${res.status}).`;
+        throw new Error(message);
       }
-    } catch (err) {
-      console.error('Auth status check failed:', err);
+
+      if (!payload || !payload.user) {
+        throw new Error('Unexpected response from /api/auth/me.');
+      }
+
+      setDbUser(payload.user);
+      setError(null);
+    } catch (err: unknown) {
+      console.error('Gmail auth sync error:', err);
+      setDbUser(null);
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to verify Gmail admin session with the server.'
+      );
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    checkStatus();
-  }, [checkStatus]);
+    // Handle redirect sign-in result if popup fallback triggered a redirect
+    getRedirectResult(auth).catch((err: unknown) => {
+      const code =
+        typeof err === 'object' && err && 'code' in err
+          ? String((err as { code?: string }).code)
+          : '';
+      if (code && code !== 'auth/popup-closed-by-user') {
+        setError(err instanceof Error ? err.message : 'Google sign-in redirect failed.');
+      }
+    });
 
-  const signInWithCredentials = useCallback(async (email: string, password: string) => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setFirebaseUser(user);
+      setLoading(true);
+      syncWithBackend(user);
+    });
+
+    return () => unsub();
+  }, [syncWithBackend]);
+
+  const signInWithGmail = useCallback(async () => {
     setError(null);
     setLoading(true);
     try {
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-      const body = await res.json().catch(() => null);
-      if (!res.ok) {
-        throw new Error(
-          body && typeof body.error === 'string'
-            ? body.error
-            : `Sign-in failed (HTTP ${res.status}).`
-        );
+      const credential = await signInWithPopup(auth, googleAuthProvider);
+      if (credential.user) {
+        setFirebaseUser(credential.user);
+        await syncWithBackend(credential.user);
       }
-      sessionTokenRef.current = body.token || null;
-      setDbUser(body.user || null);
-      setNeedsSetup(false);
-      setError(null);
     } catch (err: unknown) {
-      sessionTokenRef.current = null;
-      setDbUser(null);
-      setError(err instanceof Error ? err.message : 'Unable to sign in.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      const code =
+        typeof err === 'object' && err && 'code' in err
+          ? String((err as { code?: string }).code)
+          : '';
 
-  const setupAdminPassword = useCallback(async (email: string, password: string) => {
-    setError(null);
-    setLoading(true);
-    try {
-      const res = await fetch('/api/auth/setup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-      const body = await res.json().catch(() => null);
-      if (!res.ok) {
-        throw new Error(
-          body && typeof body.error === 'string'
-            ? body.error
-            : `Setup failed (HTTP ${res.status}).`
+      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+        try {
+          await signInWithRedirect(auth, googleAuthProvider);
+          return;
+        } catch (redirectErr: unknown) {
+          setError(
+            redirectErr instanceof Error
+              ? redirectErr.message
+              : 'Gmail sign-in failed.'
+          );
+        }
+      } else if (code === 'auth/unauthorized-domain') {
+        setError(
+          `Domain "${window.location.hostname}" is not yet authorized in Firebase Auth. Add it under Firebase Console → Authentication → Settings → Authorized domains.`
+        );
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        setError('Sign-in popup was closed before completing Gmail login.');
+      } else {
+        setError(
+          err instanceof Error ? err.message : 'Gmail sign-in failed. Please try again.'
         );
       }
-      sessionTokenRef.current = body.token || null;
-      setDbUser(body.user || null);
-      setNeedsSetup(false);
-      setError(null);
-    } catch (err: unknown) {
-      sessionTokenRef.current = null;
-      setDbUser(null);
-      setError(err instanceof Error ? err.message : 'Unable to complete setup.');
-    } finally {
       setLoading(false);
     }
-  }, []);
+  }, [syncWithBackend]);
 
   const logout = useCallback(async () => {
-    sessionTokenRef.current = null;
-    setDbUser(null);
     setError(null);
+    await signOut(auth);
+    setFirebaseUser(null);
+    setDbUser(null);
   }, []);
 
   const getToken = useCallback(async () => {
-    return sessionTokenRef.current;
+    if (!auth.currentUser) return null;
+    return auth.currentUser.getIdToken();
   }, []);
 
   return (
     <AuthContext.Provider
       value={{
+        firebaseUser,
         dbUser,
         loading,
-        needsSetup,
-        adminEmailHint,
         error,
-        signInWithCredentials,
-        setupAdminPassword,
+        signInWithGmail,
         logout,
         getToken,
       }}

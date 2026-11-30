@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, type ChangeEvent, type FormEvent } from 'react';
+import { useState, useEffect, useCallback, type ChangeEvent } from 'react';
 import {
   LogOut,
   Save,
@@ -9,8 +9,6 @@ import {
   Loader2,
   Shield,
   ArrowLeft,
-  Eye,
-  EyeOff,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCms } from '../context/CmsContext';
@@ -59,28 +57,13 @@ export function AdminPage() {
   const {
     dbUser,
     loading: authLoading,
-    needsSetup,
-    adminEmailHint,
     error: authError,
-    signInWithCredentials,
-    setupAdminPassword,
+    signInWithGmail,
     logout,
     getToken,
   } = useAuth();
   const { data, refresh } = useCms();
   const { navigate } = useRouter();
-
-  const [loginEmail, setLoginEmail] = useState(adminEmailHint || 'salartechmedia@gmail.com');
-  const [loginPassword, setLoginPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [formValidationError, setFormValidationError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (adminEmailHint) {
-      setLoginEmail(adminEmailHint);
-    }
-  }, [adminEmailHint]);
 
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [notice, setNotice] = useState<string | null>(null);
@@ -319,128 +302,41 @@ export function AdminPage() {
   }
 
   if (!dbUser) {
-    const handleAuthSubmit = async (e: FormEvent) => {
-      e.preventDefault();
-      setFormValidationError(null);
-
-      if (needsSetup) {
-        if (loginPassword.length < 8) {
-          setFormValidationError('Password must be at least 8 characters long.');
-          return;
-        }
-        if (loginPassword !== confirmPassword) {
-          setFormValidationError('Passwords do not match.');
-          return;
-        }
-        await setupAdminPassword(loginEmail, loginPassword);
-      } else {
-        if (!loginEmail.trim() || !loginPassword) {
-          setFormValidationError('Please enter your login ID and password.');
-          return;
-        }
-        await signInWithCredentials(loginEmail, loginPassword);
-      }
-      setLoginPassword('');
-      setConfirmPassword('');
-    };
-
-    const displayError = formValidationError || authError;
-
     return (
       <div className="min-h-screen bg-[#080808] flex items-center justify-center px-6 pt-28 pb-16">
-        <div className="w-full max-w-md rounded-2xl bg-[#101010] border border-white/10 p-8 sm:p-10">
-          <div className="text-center">
-            <div className="w-12 h-12 rounded-2xl bg-[#A5FF00]/15 border border-[#A5FF00]/40 text-[#A5FF00] flex items-center justify-center mx-auto mb-6">
-              <Shield className="w-6 h-6" />
-            </div>
-            <h1 className="font-display text-2xl font-bold text-white">
-              {needsSetup ? 'Set Admin Password' : 'SALAR TECH MEDIA Admin'}
-            </h1>
-            <p className="mt-3 text-sm text-[#A0A0A0] leading-relaxed">
-              {needsSetup
-                ? 'First-time setup: set the password for your authorized admin login ID to lock and access the CMS.'
-                : 'Sign in with your authorized login ID and password to manage studio content and enquiries.'}
-            </p>
+        <div className="w-full max-w-md rounded-2xl bg-[#101010] border border-white/10 p-8 sm:p-10 text-center">
+          <div className="w-12 h-12 rounded-2xl bg-[#A5FF00]/15 border border-[#A5FF00]/40 text-[#A5FF00] flex items-center justify-center mx-auto mb-6">
+            <Shield className="w-6 h-6" />
           </div>
+          <h1 className="font-display text-2xl font-bold text-white">
+            SALAR TECH MEDIA Admin
+          </h1>
+          <p className="mt-3 text-sm text-[#A0A0A0] leading-relaxed">
+            Sign in with your authorized Gmail account (
+            <span className="text-white">salartechmedia@gmail.com</span>) to manage
+            homepage content, services, portfolio projects, pricing, media, and enquiries.
+          </p>
 
-          {displayError && (
+          {authError && (
             <p className="mt-5 text-xs text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg p-3 text-center">
-              {displayError}
+              {authError}
             </p>
           )}
 
-          <form onSubmit={handleAuthSubmit} className="mt-6 space-y-4">
-            <div>
-              <label htmlFor="admin-email" className="block text-xs font-semibold text-white mb-1.5">
-                Login ID
-              </label>
-              <input
-                id="admin-email"
-                type="email"
-                required
-                autoComplete="username"
-                value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
-                placeholder="salartechmedia@gmail.com"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#080808] border border-white/15 focus:border-[#A5FF00] text-sm text-white placeholder:text-[#666666] outline-none"
+          <button
+            type="button"
+            onClick={signInWithGmail}
+            disabled={authLoading}
+            className="mt-7 w-full py-3.5 px-6 rounded-full bg-[#A5FF00] text-[#111111] font-display text-xs font-extrabold tracking-[0.06em] hover:scale-[1.01] transition-transform cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2.5"
+          >
+            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M21.35 11.1h-9.18v2.98h5.27c-.23 1.47-1.71 4.31-5.27 4.31-3.17 0-5.76-2.63-5.76-5.89s2.59-5.89 5.76-5.89c1.81 0 3.02.77 3.71 1.43l2.53-2.44C16.78 4.07 14.68 3.1 12.17 3.1 7.21 3.1 3.2 7.11 3.2 12.5s4.01 9.4 8.97 9.4c5.18 0 8.61-3.64 8.61-8.77 0-.59-.06-1.04-.14-1.53z"
               />
-            </div>
-
-            <div>
-              <label htmlFor="admin-password" className="block text-xs font-semibold text-white mb-1.5">
-                {needsSetup ? 'Create Password' : 'Password'}
-              </label>
-              <div className="relative">
-                <input
-                  id="admin-password"
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  autoComplete={needsSetup ? 'new-password' : 'current-password'}
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="Enter password"
-                  className="w-full px-3.5 py-2.5 pr-11 rounded-xl bg-[#080808] border border-white/15 focus:border-[#A5FF00] text-sm text-white placeholder:text-[#666666] outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#A0A0A0] hover:text-white cursor-pointer"
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            {needsSetup && (
-              <div>
-                <label
-                  htmlFor="admin-password-confirm"
-                  className="block text-xs font-semibold text-white mb-1.5"
-                >
-                  Confirm Password
-                </label>
-                <input
-                  id="admin-password-confirm"
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  autoComplete="new-password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  placeholder="Confirm password"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#080808] border border-white/15 focus:border-[#A5FF00] text-sm text-white placeholder:text-[#666666] outline-none"
-                />
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={authLoading}
-              className="mt-2 w-full py-3.5 px-6 rounded-full bg-[#A5FF00] text-[#111111] font-display text-xs font-extrabold tracking-[0.06em] hover:scale-[1.01] transition-transform cursor-pointer disabled:opacity-60"
-            >
-              {needsSetup ? 'SET PASSWORD & ENTER' : 'SIGN IN'}
-            </button>
-          </form>
+            </svg>
+            <span>SIGN IN WITH GMAIL</span>
+          </button>
 
           <div className="mt-5 text-center">
             <button
@@ -462,16 +358,20 @@ export function AdminPage() {
       <div className="min-h-screen bg-[#080808] flex items-center justify-center px-6 pt-28">
         <div className="w-full max-w-md rounded-2xl bg-[#101010] border border-white/10 p-8 text-center">
           <h1 className="font-display text-xl font-bold text-white">Access Restricted</h1>
-          <p className="mt-3 text-sm text-[#A0A0A0]">
-            Signed in as <span className="text-white">{dbUser.email}</span>. Admin privileges are required to modify studio content.
+          <p className="mt-3 text-sm text-[#A0A0A0] leading-relaxed">
+            Signed in as <span className="text-white">{dbUser.email}</span>. Please sign in
+            with your authorized admin Gmail (<span className="text-white">salartechmedia@gmail.com</span>).
           </p>
-          <div className="mt-6 flex items-center justify-center gap-3">
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
-              onClick={logout}
-              className="px-5 py-2.5 rounded-full bg-white text-[#111111] text-xs font-bold cursor-pointer"
+              onClick={async () => {
+                await logout();
+                await signInWithGmail();
+              }}
+              className="px-5 py-2.5 rounded-full bg-[#A5FF00] text-[#111111] text-xs font-extrabold cursor-pointer"
             >
-              Sign Out
+              Switch Gmail Account
             </button>
             <button
               type="button"

@@ -36,7 +36,7 @@ import type {
   TestimonialDTO,
 } from '../types/cms.ts';
 
-const OWNER_ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'salartechmedia@gmail.com').toLowerCase();
+import { isAuthorizedAdminEmail } from '../lib/firebase-token.ts';
 
 function safeJsonParse<T>(raw: string, fallback: T): T {
   try {
@@ -144,18 +144,25 @@ export async function ensureSeeded(): Promise<void> {
 }
 
 export async function getOrCreateUser(uid: string, email: string) {
-  try {
-    const normalizedEmail = (email || '').toLowerCase();
-    const existingUsers = await db.select({ id: users.id, role: users.role }).from(users);
-    const hasAdmin = existingUsers.some((u) => u.role === 'admin');
-    const shouldBeAdmin = normalizedEmail === OWNER_ADMIN_EMAIL || !hasAdmin;
+  const normalizedEmail = (email || '').trim().toLowerCase();
+  const role = isAuthorizedAdminEmail(normalizedEmail) ? 'admin' : 'viewer';
 
+  if (!process.env.SQL_HOST) {
+    return {
+      id: 0,
+      uid,
+      email: normalizedEmail,
+      role,
+    };
+  }
+
+  try {
     const existing = await db.select().from(users).where(eq(users.uid, uid)).limit(1);
     if (existing.length > 0) {
-      if (normalizedEmail === OWNER_ADMIN_EMAIL && existing[0].role !== 'admin') {
+      if (existing[0].role !== role || existing[0].email !== normalizedEmail) {
         const updated = await db
           .update(users)
-          .set({ email: normalizedEmail, role: 'admin' })
+          .set({ email: normalizedEmail, role })
           .where(eq(users.uid, uid))
           .returning();
         return updated[0];
@@ -168,18 +175,23 @@ export async function getOrCreateUser(uid: string, email: string) {
       .values({
         uid,
         email: normalizedEmail,
-        role: shouldBeAdmin ? 'admin' : 'viewer',
+        role,
       })
       .onConflictDoUpdate({
         target: users.uid,
-        set: { email: normalizedEmail },
+        set: { email: normalizedEmail, role },
       })
       .returning();
 
     return result[0];
   } catch (error) {
-    console.error('getOrCreateUser failed:', error);
-    throw new Error('Authentication synchronization failed.', { cause: error });
+    console.warn('getOrCreateUser DB fallback:', error);
+    return {
+      id: 0,
+      uid,
+      email: normalizedEmail,
+      role,
+    };
   }
 }
 

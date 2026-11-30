@@ -1,182 +1,149 @@
-import crypto from 'crypto';
-import fs from 'fs';
-import path from 'path';
-import dotenv from 'dotenv';
-import express from 'express';
-import multer from 'multer';
-import pg from 'pg';
-import { asc, desc, eq } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/node-postgres';
-import {
-  boolean,
-  integer,
-  pgTable,
-  serial,
-  text,
-  timestamp,
-} from 'drizzle-orm/pg-core';
-
-dotenv.config();
-
-const { Pool } = pg;
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 
 // ===================================================
-// DRIZZLE SCHEMA (matches src/db/schema.ts)
+// ZERO-DEPENDENCY VERCEL SERVERLESS API
+// Uses ONLY Node.js built-ins at module load so cold starts
+// never crash with FUNCTION_INVOCATION_FAILED on Vercel.
+// PostgreSQL (`pg`) is lazily imported only when SQL_HOST is set.
 // ===================================================
-const users = pgTable('users', {
-  id: serial('id').primaryKey(),
-  uid: text('uid').notNull().unique(),
-  email: text('email').notNull(),
-  role: text('role').notNull().default('viewer'),
-  createdAt: timestamp('created_at').defaultNow(),
-});
 
-const siteSettings = pgTable('site_settings', {
-  id: serial('id').primaryKey(),
-  key: text('key').notNull().unique(),
-  brandName: text('brand_name').notNull(),
-  logoImageUrl: text('logo_image_url').notNull().default(''),
-  heroHeadline: text('hero_headline').notNull(),
-  heroSubheadline: text('hero_subheadline').notNull(),
-  heroCtaText: text('hero_cta_text').notNull(),
-  heroVideoUrl: text('hero_video_url').notNull().default(''),
-  heroFallbackImage: text('hero_fallback_image').notNull(),
-  whatsappNumber: text('whatsapp_number').notNull().default(''),
-  whatsappPrefill: text('whatsapp_prefill').notNull(),
-  contactEmail: text('contact_email').notNull(),
-  contactPhone: text('contact_phone').notNull().default(''),
-  officeAddress: text('office_address').notNull(),
-  socialLinksJson: text('social_links_json').notNull(),
-  statsJson: text('stats_json').notNull(),
-  seoTitle: text('seo_title').notNull(),
-  seoDescription: text('seo_description').notNull(),
-  seoCanonical: text('seo_canonical').notNull().default(''),
-  updatedAt: timestamp('updated_at').defaultNow(),
-});
+const GOOGLE_CERTS_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+const FIREBASE_PROJECT_ID = (process.env.FIREBASE_PROJECT_ID || 'phat-builder-fq7xb').trim();
+const DEFAULT_ADMIN_EMAILS = ['salartechmedia@gmail.com', 'advaitpadhye19@gmail.com'];
 
-const services = pgTable('services', {
-  id: serial('id').primaryKey(),
-  slug: text('slug').notNull().unique(),
-  numberLabel: text('number_label').notNull(),
-  title: text('title').notNull(),
-  shortDescription: text('short_description').notNull(),
-  fullDescription: text('full_description').notNull(),
-  imageUrl: text('image_url').notNull(),
-  deliverablesJson: text('deliverables_json').notNull(),
-  timeline: text('timeline').notNull(),
-  sortOrder: integer('sort_order').notNull().default(0),
-});
-
-const portfolioProjects = pgTable('portfolio_projects', {
-  id: serial('id').primaryKey(),
-  slug: text('slug').notNull().unique(),
-  title: text('title').notNull(),
-  clientName: text('client_name').notNull(),
-  category: text('category').notNull(),
-  shortDescription: text('short_description').notNull(),
-  fullDescription: text('full_description').notNull(),
-  challenge: text('challenge').notNull(),
-  solution: text('solution').notNull(),
-  imageUrl: text('image_url').notNull(),
-  videoUrl: text('video_url').notNull().default(''),
-  deliverablesJson: text('deliverables_json').notNull(),
-  year: text('year').notNull(),
-  sortOrder: integer('sort_order').notNull().default(0),
-});
-
-const pricingPlans = pgTable('pricing_plans', {
-  id: serial('id').primaryKey(),
-  category: text('category').notNull(),
-  planName: text('plan_name').notNull(),
-  priceLabel: text('price_label').notNull(),
-  duration: text('duration').notNull(),
-  description: text('description').notNull(),
-  featuresJson: text('features_json').notNull(),
-  isHighlighted: boolean('is_highlighted').notNull().default(false),
-  isSamplePrice: boolean('is_sample_price').notNull().default(true),
-  sortOrder: integer('sort_order').notNull().default(0),
-});
-
-const testimonials = pgTable('testimonials', {
-  id: serial('id').primaryKey(),
-  clientName: text('client_name').notNull(),
-  company: text('company').notNull(),
-  role: text('role').notNull().default(''),
-  avatarUrl: text('avatar_url').notNull().default(''),
-  service: text('service').notNull(),
-  review: text('review').notNull(),
-  rating: integer('rating').notNull().default(5),
-  createdAt: timestamp('created_at').defaultNow(),
-});
-
-const clientLogos = pgTable('client_logos', {
-  id: serial('id').primaryKey(),
-  name: text('name').notNull(),
-  logoUrl: text('logo_url').notNull().default(''),
-  websiteUrl: text('website_url').notNull().default(''),
-  sortOrder: integer('sort_order').notNull().default(0),
-});
-
-const faqs = pgTable('faqs', {
-  id: serial('id').primaryKey(),
-  category: text('category').notNull(),
-  question: text('question').notNull(),
-  answer: text('answer').notNull(),
-  sortOrder: integer('sort_order').notNull().default(0),
-});
-
-const enquiries = pgTable('enquiries', {
-  id: serial('id').primaryKey(),
-  fullName: text('full_name').notNull(),
-  email: text('email').notNull(),
-  phone: text('phone').notNull(),
-  companyName: text('company_name').notNull().default(''),
-  websiteUrl: text('website_url').notNull().default(''),
-  servicesJson: text('services_json').notNull(),
-  budget: text('budget').notNull(),
-  timeline: text('timeline').notNull(),
-  description: text('description').notNull(),
-  status: text('status').notNull().default('new'),
-  createdAt: timestamp('created_at').defaultNow(),
-});
-
-const mediaAssets = pgTable('media_assets', {
-  id: serial('id').primaryKey(),
-  title: text('title').notNull(),
-  assetType: text('asset_type').notNull(),
-  category: text('category').notNull(),
-  fileUrl: text('file_url').notNull(),
-  description: text('description').notNull().default(''),
-  isPublicAsset: boolean('is_public_asset').notNull().default(false),
-  createdAt: timestamp('created_at').defaultNow(),
-});
-
-const schema = {
-  users,
-  siteSettings,
-  services,
-  portfolioProjects,
-  pricingPlans,
-  testimonials,
-  clientLogos,
-  faqs,
-  enquiries,
-  mediaAssets,
+const UPLOADS_DIR = path.resolve('/tmp', 'uploads');
+const ALLOWED_MIME_EXT = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+  'video/mp4': '.mp4',
+  'video/webm': '.webm',
+};
+const EXT_TO_MIME = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
 };
 
+let cachedCerts = null;
+let cachedCertsExpiresAt = 0;
+
+function getAuthorizedAdminEmails() {
+  const fromEnv = [process.env.ADMIN_EMAIL || '', process.env.ADMIN_EMAILS || '']
+    .join(',')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return Array.from(new Set([...DEFAULT_ADMIN_EMAILS, ...fromEnv]));
+}
+
+function isAuthorizedAdminEmail(email) {
+  if (!email || typeof email !== 'string') return false;
+  return getAuthorizedAdminEmails().includes(email.trim().toLowerCase());
+}
+
+async function fetchGooglePublicCerts(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && cachedCerts && now < cachedCertsExpiresAt) {
+    return cachedCerts;
+  }
+  const res = await fetch(GOOGLE_CERTS_URL);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch Google signing certificates (HTTP ${res.status})`);
+  }
+  const certs = await res.json();
+  const cc = res.headers.get('cache-control') || '';
+  const match = cc.match(/max-age=(\d+)/i);
+  const maxAgeSec = match ? Math.max(60, Number(match[1])) : 3600;
+  cachedCerts = certs;
+  cachedCertsExpiresAt = now + maxAgeSec * 1000;
+  return certs;
+}
+
+function decodeBase64UrlJson(segment) {
+  return JSON.parse(Buffer.from(segment, 'base64url').toString('utf8'));
+}
+
+async function verifyFirebaseIdToken(token) {
+  if (!token || typeof token !== 'string') {
+    throw new Error('Missing Firebase ID token');
+  }
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    throw new Error('Malformed token');
+  }
+  const [encodedHeader, encodedPayload, encodedSignature] = parts;
+  const header = decodeBase64UrlJson(encodedHeader);
+  if (header.alg !== 'RS256' || !header.kid) {
+    throw new Error('Unsupported token algorithm');
+  }
+
+  let certs = await fetchGooglePublicCerts(false);
+  let certPem = certs[header.kid];
+  if (!certPem) {
+    certs = await fetchGooglePublicCerts(true);
+    certPem = certs[header.kid];
+  }
+  if (!certPem) {
+    throw new Error('Unknown signing key');
+  }
+
+  const verifier = crypto.createVerify('RSA-SHA256');
+  verifier.update(`${encodedHeader}.${encodedPayload}`);
+  verifier.end();
+  const sigBuf = Buffer.from(encodedSignature, 'base64url');
+  if (!verifier.verify(certPem, sigBuf)) {
+    throw new Error('Invalid token signature');
+  }
+
+  const payload = decodeBase64UrlJson(encodedPayload);
+  const expectedIssuer = `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`;
+  const nowSec = Math.floor(Date.now() / 1000);
+
+  if (payload.aud !== FIREBASE_PROJECT_ID) throw new Error('Audience mismatch');
+  if (payload.iss !== expectedIssuer) throw new Error('Issuer mismatch');
+  if (!payload.sub || typeof payload.sub !== 'string' || payload.sub.length > 128) {
+    throw new Error('Invalid subject');
+  }
+  if (typeof payload.exp !== 'number' || payload.exp <= nowSec) {
+    throw new Error('Session token expired');
+  }
+  if (typeof payload.iat !== 'number' || payload.iat > nowSec + 300) {
+    throw new Error('Invalid issue timestamp');
+  }
+  if (!payload.email || typeof payload.email !== 'string') {
+    throw new Error('Token missing email');
+  }
+
+  return {
+    uid: payload.sub,
+    email: payload.email.trim().toLowerCase(),
+    email_verified: Boolean(payload.email_verified),
+  };
+}
+
 // ===================================================
-// LAZY POSTGRESQL POOL (supports Cloud SQL & remote SSL Postgres)
+// LAZY POSTGRESQL POOL (parameterized SQL via pg)
 // ===================================================
-function getDb() {
+async function getPool() {
   if (!process.env.SQL_HOST) return null;
-  if (!globalThis._vercelPgPool) {
+  if (!globalThis._salarVercelPgPool) {
+    const pgMod = await import('pg');
+    const Pool = pgMod.Pool || pgMod.default?.Pool;
     const host = process.env.SQL_HOST;
     const isUnixSocket = Boolean(host && host.startsWith('/'));
     const useSsl =
-      process.env.SQL_SSL === 'true' ||
-      (!isUnixSocket && process.env.SQL_SSL !== 'false');
+      process.env.SQL_SSL === 'true' || (!isUnixSocket && process.env.SQL_SSL !== 'false');
 
-    globalThis._vercelPgPool = new Pool({
+    globalThis._salarVercelPgPool = new Pool({
       host,
       port: process.env.SQL_PORT ? Number(process.env.SQL_PORT) : undefined,
       user: process.env.SQL_USER,
@@ -184,18 +151,17 @@ function getDb() {
       database: process.env.SQL_DB_NAME,
       ssl: useSsl ? { rejectUnauthorized: false } : undefined,
       max: 3,
-      connectionTimeoutMillis: 12000,
+      connectionTimeoutMillis: 10000,
     });
-
-    globalThis._vercelPgPool.on('error', (err) => {
-      console.error('Unexpected SQL pool error:', err);
+    globalThis._salarVercelPgPool.on('error', (err) => {
+      console.error('SQL pool error:', err);
     });
   }
-  return drizzle(globalThis._vercelPgPool, { schema });
+  return globalThis._salarVercelPgPool;
 }
 
 // ===================================================
-// DEFAULT STUDIO CATALOG (fallback when SQL_HOST is unset)
+// DEFAULT STUDIO CATALOG (used when SQL_HOST is unset)
 // ===================================================
 const DEFAULT_SETTINGS = {
   id: 0,
@@ -433,159 +399,21 @@ const DEFAULT_ASSETS = [
 ];
 
 // ===================================================
-// ADMIN CREDENTIAL AUTH (scrypt + timingSafeEqual + HMAC-SHA256)
+// HTTP & UTILITY HELPERS
 // ===================================================
-const CREDENTIAL_UID = '__local_admin_credential__';
-const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
-const EPHEMERAL_SIGNING_KEY = crypto.randomBytes(32);
-
-let inMemoryCredential = null;
-const loginAttempts = new Map();
-const MAX_ATTEMPTS = 10;
-const WINDOW_MS = 15 * 60 * 1000;
-
-function getConfiguredAdminEmail() {
-  return (process.env.ADMIN_EMAIL || 'salartechmedia@gmail.com').trim().toLowerCase();
+function sendJson(res, status, data) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify(data));
 }
 
-function hasEnvAdminPassword() {
-  return Boolean(process.env.ADMIN_PASSWORD && process.env.ADMIN_PASSWORD.trim().length > 0);
+function sendText(res, status, contentType, text) {
+  res.statusCode = status;
+  res.setHeader('Content-Type', contentType);
+  res.end(text);
 }
 
-function getSigningKey() {
-  if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length > 0) {
-    return crypto.createHash('sha256').update(process.env.SESSION_SECRET).digest();
-  }
-  if (hasEnvAdminPassword()) {
-    return crypto
-      .createHmac('sha256', 'salar-tech-media-admin-session-v1')
-      .update(`${getConfiguredAdminEmail()}:${process.env.ADMIN_PASSWORD}`)
-      .digest();
-  }
-  return EPHEMERAL_SIGNING_KEY;
-}
-
-function timingSafeEqualString(a, b) {
-  const hashA = crypto.createHash('sha256').update(a).digest();
-  const hashB = crypto.createHash('sha256').update(b).digest();
-  return crypto.timingSafeEqual(hashA, hashB);
-}
-
-function hashPasswordScrypt(password, saltHex) {
-  const salt = saltHex || crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
-  return { salt, hash: derived };
-}
-
-function parseStoredRoleHash(raw) {
-  if (typeof raw !== 'string' || !raw.startsWith('scrypt:')) return null;
-  const parts = raw.split(':');
-  if (parts.length !== 3 || !parts[1] || !parts[2]) return null;
-  return { salt: parts[1], hash: parts[2] };
-}
-
-async function loadClaimedCredential() {
-  if (inMemoryCredential) return inMemoryCredential;
-  const db = getDb();
-  if (!db) return null;
-  try {
-    const rows = await db.select().from(users).where(eq(users.uid, CREDENTIAL_UID)).limit(1);
-    if (rows.length > 0) {
-      const parsed = parseStoredRoleHash(rows[0].role);
-      if (parsed) {
-        inMemoryCredential = {
-          email: rows[0].email.toLowerCase(),
-          salt: parsed.salt,
-          hash: parsed.hash,
-        };
-        return inMemoryCredential;
-      }
-    }
-  } catch (err) {
-    console.warn('Could not load claimed admin credential from DB:', err);
-  }
-  return null;
-}
-
-function issueAdminSessionToken(email) {
-  const now = Date.now();
-  const payload = {
-    sub: 'local-admin',
-    email: email.toLowerCase(),
-    role: 'admin',
-    iat: now,
-    exp: now + TOKEN_TTL_MS,
-  };
-  const encodedPayload = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-  const signature = crypto
-    .createHmac('sha256', getSigningKey())
-    .update(encodedPayload)
-    .digest('base64url');
-  return `adm1.${encodedPayload}.${signature}`;
-}
-
-function verifyAdminSessionToken(token) {
-  if (!token || !token.startsWith('adm1.')) return null;
-  const parts = token.split('.');
-  if (parts.length !== 3) return null;
-  const [, encodedPayload, providedSig] = parts;
-  const expectedSig = crypto
-    .createHmac('sha256', getSigningKey())
-    .update(encodedPayload)
-    .digest('base64url');
-  const sigA = Buffer.from(providedSig, 'utf8');
-  const sigB = Buffer.from(expectedSig, 'utf8');
-  if (sigA.length !== sigB.length || !crypto.timingSafeEqual(sigA, sigB)) {
-    return null;
-  }
-  try {
-    const payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'));
-    if (payload.role !== 'admin' || typeof payload.email !== 'string' || Date.now() > payload.exp) {
-      return null;
-    }
-    return payload;
-  } catch {
-    return null;
-  }
-}
-
-function checkLoginRateLimit(clientKey) {
-  const now = Date.now();
-  const entry = loginAttempts.get(clientKey);
-  if (!entry || now > entry.resetAt) return { allowed: true };
-  if (entry.count >= MAX_ATTEMPTS) {
-    return { allowed: false, retryAfterSec: Math.ceil((entry.resetAt - now) / 1000) };
-  }
-  return { allowed: true };
-}
-
-function recordFailedLogin(clientKey) {
-  const now = Date.now();
-  const entry = loginAttempts.get(clientKey);
-  if (!entry || now > entry.resetAt) {
-    loginAttempts.set(clientKey, { count: 1, resetAt: now + WINDOW_MS });
-  } else {
-    entry.count += 1;
-  }
-}
-
-function requireAdmin(req, res, next) {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Unauthorized: Missing bearer token' });
-  }
-  const token = authHeader.split('Bearer ')[1];
-  const payload = verifyAdminSessionToken(token);
-  if (!payload || payload.role !== 'admin') {
-    return res.status(401).json({ error: 'Unauthorized: Invalid or expired session token.' });
-  }
-  req.dbUser = { id: 0, uid: payload.sub, email: payload.email, role: 'admin' };
-  return next();
-}
-
-// ===================================================
-// HELPERS
-// ===================================================
 function safeJsonParse(raw, fallback) {
   try {
     return JSON.parse(raw);
@@ -617,94 +445,327 @@ function slugify(val, fallback) {
   return clean || `${fallback}-${Date.now()}`;
 }
 
-function requireDb(res) {
-  const db = getDb();
-  if (!db) {
-    res.status(503).json({
+async function readRawBody(req, maxBytes = 2 * 1024 * 1024) {
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += buf.length;
+    if (total > maxBytes) {
+      throw Object.assign(new Error('Request payload too large'), { statusCode: 413 });
+    }
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks);
+}
+
+async function readJsonBody(req) {
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+    return req.body;
+  }
+  const raw = await readRawBody(req, 2 * 1024 * 1024);
+  if (!raw.length) return {};
+  try {
+    return JSON.parse(raw.toString('utf8'));
+  } catch {
+    throw Object.assign(new Error('Invalid JSON payload'), { statusCode: 400 });
+  }
+}
+
+function parseMultipart(buffer, contentType) {
+  const match = String(contentType || '').match(/boundary=(?:"([^"]+)"|([^;\s]+))/i);
+  if (!match) {
+    throw Object.assign(new Error('Missing multipart boundary'), { statusCode: 400 });
+  }
+  const boundary = Buffer.from(`--${match[1] || match[2]}`);
+  const headerSep = Buffer.from('\r\n\r\n');
+  const fields = {};
+  let file = null;
+
+  let pos = buffer.indexOf(boundary);
+  while (pos !== -1) {
+    pos += boundary.length;
+    if (buffer[pos] === 0x2d && buffer[pos + 1] === 0x2d) break; // -- closing boundary
+    if (buffer[pos] === 0x0d && buffer[pos + 1] === 0x0a) pos += 2;
+
+    const nextPos = buffer.indexOf(boundary, pos);
+    if (nextPos === -1) break;
+
+    const part = buffer.subarray(pos, nextPos - 2); // strip trailing \r\n
+    const sepIdx = part.indexOf(headerSep);
+    if (sepIdx !== -1) {
+      const headerStr = part.subarray(0, sepIdx).toString('utf8');
+      const bodyBuf = part.subarray(sepIdx + 4);
+      const dispMatch = headerStr.match(/content-disposition:\s*form-data;[^\r\n]*/i);
+      if (dispMatch) {
+        const nameMatch = dispMatch[0].match(/name="([^"]+)"/i);
+        const filenameMatch = dispMatch[0].match(/filename="([^"]*)"/i);
+        const ctMatch = headerStr.match(/content-type:\s*([^\r\n;]+)/i);
+        if (nameMatch) {
+          if (filenameMatch && filenameMatch[1]) {
+            file = {
+              fieldName: nameMatch[1],
+              originalname: path.basename(filenameMatch[1]),
+              mimetype: (ctMatch ? ctMatch[1] : 'application/octet-stream').trim().toLowerCase(),
+              buffer: bodyBuf,
+            };
+          } else {
+            fields[nameMatch[1]] = bodyBuf.toString('utf8');
+          }
+        }
+      }
+    }
+    pos = nextPos;
+  }
+
+  return { fields, file };
+}
+
+function getPathname(req) {
+  const rawUrl = req.url || '/';
+  const parsed = new URL(rawUrl, 'https://localhost');
+  let pathname = parsed.pathname;
+  if (pathname === '/api/index') {
+    const override =
+      parsed.searchParams.get('__path') ||
+      req.headers['x-invoke-path'] ||
+      req.headers['x-forwarded-uri'];
+    if (typeof override === 'string' && override.startsWith('/')) {
+      pathname = override.split('?')[0];
+    }
+  }
+  return pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+}
+
+function getBaseUrl(req) {
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, '');
+  const proto = req.headers['x-forwarded-proto'] || 'https';
+  const host = req.headers['x-forwarded-host'] || req.headers.host || 'salar-beta.vercel.app';
+  return `${proto}://${host}`.replace(/\/$/, '');
+}
+
+// ===================================================
+// AUTHENTICATION HELPERS
+// ===================================================
+async function authenticateRequest(req) {
+  const authHeader = req.headers.authorization || req.headers.Authorization;
+  if (!authHeader || typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
+    return { errorStatus: 401, errorMessage: 'Unauthorized: Missing bearer token' };
+  }
+  const token = authHeader.slice('Bearer '.length).trim();
+  let verified;
+  try {
+    verified = await verifyFirebaseIdToken(token);
+  } catch (err) {
+    console.error('Firebase token verification error:', err);
+    return {
+      errorStatus: 401,
+      errorMessage: 'Unauthorized: Invalid or expired Gmail session. Please sign in again.',
+    };
+  }
+
+  const role = verified.email_verified && isAuthorizedAdminEmail(verified.email) ? 'admin' : 'viewer';
+  let user = { id: 0, uid: verified.uid, email: verified.email, role };
+
+  const pool = await getPool().catch(() => null);
+  if (pool) {
+    try {
+      const existing = await pool.query(
+        'SELECT id, uid, email, role FROM users WHERE uid = $1 LIMIT 1',
+        [verified.uid]
+      );
+      if (existing.rows.length > 0) {
+        const row = existing.rows[0];
+        if (row.role !== role || row.email !== verified.email) {
+          const updated = await pool.query(
+            'UPDATE users SET email = $1, role = $2 WHERE uid = $3 RETURNING id, uid, email, role',
+            [verified.email, role, verified.uid]
+          );
+          user = updated.rows[0] || user;
+        } else {
+          user = row;
+        }
+      } else {
+        const inserted = await pool.query(
+          'INSERT INTO users (uid, email, role) VALUES ($1, $2, $3) ON CONFLICT (uid) DO UPDATE SET email = EXCLUDED.email, role = EXCLUDED.role RETURNING id, uid, email, role',
+          [verified.uid, verified.email, role]
+        );
+        user = inserted.rows[0] || user;
+      }
+    } catch (err) {
+      console.warn('User DB sync fallback:', err);
+    }
+  }
+
+  return { user };
+}
+
+async function requireAdminUser(req, res) {
+  const auth = await authenticateRequest(req);
+  if (auth.errorStatus) {
+    sendJson(res, auth.errorStatus, { error: auth.errorMessage });
+    return null;
+  }
+  if (!auth.user || auth.user.role !== 'admin') {
+    sendJson(res, 403, {
+      error: 'Forbidden: Only authorized SALAR TECH MEDIA Gmail accounts can access the admin panel.',
+    });
+    return null;
+  }
+  return auth.user;
+}
+
+async function requirePool(res) {
+  const pool = await getPool();
+  if (!pool) {
+    sendJson(res, 503, {
       error:
         'PostgreSQL is not connected on Vercel yet. Add SQL_HOST, SQL_USER, SQL_PASSWORD, SQL_DB_NAME, and SQL_SSL=true in Vercel Environment Variables to persist CMS changes.',
     });
     return null;
   }
-  return db;
+  return pool;
 }
 
 // ===================================================
-// EXPRESS APPLICATION
+// BOOTSTRAP DATA (PostgreSQL with Studio Fallback)
 // ===================================================
-const app = express();
-app.set('trust proxy', 1);
-const asyncHandler = (fn) => (req, res, next) =>
-  Promise.resolve(fn(req, res, next)).catch(next);
-
-const UPLOADS_DIR = path.resolve('/tmp', 'uploads');
-try {
-  if (!fs.existsSync(UPLOADS_DIR)) {
-    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-  }
-} catch (err) {
-  console.warn('Could not initialize /tmp/uploads:', err);
+function mapSettingsRow(s) {
+  return {
+    id: s.id,
+    key: s.key,
+    brandName: s.brand_name,
+    logoImageUrl: s.logo_image_url,
+    heroHeadline: s.hero_headline,
+    heroSubheadline: s.hero_subheadline,
+    heroCtaText: s.hero_cta_text,
+    heroVideoUrl: s.hero_video_url,
+    heroFallbackImage: s.hero_fallback_image,
+    whatsappNumber: s.whatsapp_number,
+    whatsappPrefill: s.whatsapp_prefill,
+    contactEmail: s.contact_email,
+    contactPhone: s.contact_phone,
+    officeAddress: s.office_address,
+    socialLinks: safeJsonParse(s.social_links_json, DEFAULT_SETTINGS.socialLinks),
+    stats: safeJsonParse(s.stats_json, DEFAULT_SETTINGS.stats),
+    seoTitle: s.seo_title,
+    seoDescription: s.seo_description,
+    seoCanonical: s.seo_canonical,
+  };
 }
 
-app.use(express.json({ limit: '2mb' }));
+function mapServiceRow(r) {
+  return {
+    id: r.id,
+    slug: r.slug,
+    numberLabel: r.number_label,
+    title: r.title,
+    shortDescription: r.short_description,
+    fullDescription: r.full_description,
+    imageUrl: r.image_url,
+    deliverables: safeJsonParse(r.deliverables_json, []),
+    timeline: r.timeline,
+    sortOrder: r.sort_order,
+  };
+}
 
-const ALLOWED_MIME_EXT = {
-  'image/jpeg': '.jpg',
-  'image/png': '.png',
-  'image/webp': '.webp',
-  'image/gif': '.gif',
-  'video/mp4': '.mp4',
-  'video/webm': '.webm',
-};
+function mapProjectRow(r) {
+  return {
+    id: r.id,
+    slug: r.slug,
+    title: r.title,
+    clientName: r.client_name,
+    category: r.category,
+    shortDescription: r.short_description,
+    fullDescription: r.full_description,
+    challenge: r.challenge,
+    solution: r.solution,
+    imageUrl: r.image_url,
+    videoUrl: r.video_url,
+    deliverables: safeJsonParse(r.deliverables_json, []),
+    year: r.year,
+    sortOrder: r.sort_order,
+  };
+}
 
-const upload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
-    filename: (_req, file, cb) => {
-      const ext = ALLOWED_MIME_EXT[file.mimetype] || '.bin';
-      cb(null, `${crypto.randomUUID()}${ext}`);
-    },
-  }),
-  limits: { fileSize: 25 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => {
-    if (ALLOWED_MIME_EXT[file.mimetype]) cb(null, true);
-    else cb(new Error('Only JPG, PNG, WebP, GIF, MP4, and WebM files are allowed.'));
-  },
-});
+function mapPricingRow(r) {
+  return {
+    id: r.id,
+    category: r.category,
+    planName: r.plan_name,
+    priceLabel: r.price_label,
+    duration: r.duration,
+    description: r.description,
+    features: safeJsonParse(r.features_json, []),
+    isHighlighted: Boolean(r.is_highlighted),
+    isSamplePrice: Boolean(r.is_sample_price),
+    sortOrder: r.sort_order,
+  };
+}
 
-// Static uploads serving with strict path confinement
-app.get('/uploads/:filename', (req, res) => {
-  const filename = path.basename(req.params.filename);
-  const resolved = path.resolve(UPLOADS_DIR, filename);
-  if (!resolved.startsWith(UPLOADS_DIR + path.sep) || !fs.existsSync(resolved)) {
-    return res.status(404).json({ error: 'File not found' });
-  }
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  return res.sendFile(resolved);
-});
+function mapTestimonialRow(r) {
+  return {
+    id: r.id,
+    clientName: r.client_name,
+    company: r.company,
+    role: r.role,
+    avatarUrl: r.avatar_url,
+    service: r.service,
+    review: r.review,
+    rating: r.rating,
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : null,
+  };
+}
 
-// Health & SEO
-app.get(['/api', '/api/index', '/api/health'], (_req, res) => {
-  res.json({
-    ok: true,
-    dbConfigured: Boolean(process.env.SQL_HOST),
-    authConfigured: hasEnvAdminPassword() || Boolean(inMemoryCredential),
-    runtime: 'vercel',
-  });
-});
+function mapLogoRow(r) {
+  return {
+    id: r.id,
+    name: r.name,
+    logoUrl: r.logo_url,
+    websiteUrl: r.website_url,
+    sortOrder: r.sort_order,
+  };
+}
 
-app.get('/robots.txt', (req, res) => {
-  const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
-  res.type('text/plain').send(
-    [
-      'User-agent: *',
-      'Allow: /',
-      'Disallow: /admin',
-      'Disallow: /api/',
-      `Sitemap: ${baseUrl.replace(/\/$/, '')}/sitemap.xml`,
-    ].join('\n')
-  );
-});
+function mapFaqRow(r) {
+  return {
+    id: r.id,
+    category: r.category,
+    question: r.question,
+    answer: r.answer,
+    sortOrder: r.sort_order,
+  };
+}
+
+function mapAssetRow(r) {
+  return {
+    id: r.id,
+    title: r.title,
+    assetType: r.asset_type,
+    category: r.category,
+    fileUrl: r.file_url,
+    description: r.description,
+    isPublicAsset: Boolean(r.is_public_asset),
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : null,
+  };
+}
+
+function mapEnquiryRow(r) {
+  return {
+    id: r.id,
+    fullName: r.full_name,
+    email: r.email,
+    phone: r.phone,
+    companyName: r.company_name,
+    websiteUrl: r.website_url,
+    services: safeJsonParse(r.services_json, []),
+    budget: r.budget,
+    timeline: r.timeline,
+    description: r.description,
+    status: r.status,
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : null,
+  };
+}
 
 async function getBootstrapPayload() {
   const fallback = {
@@ -718,77 +779,30 @@ async function getBootstrapPayload() {
     assets: DEFAULT_ASSETS,
   };
 
-  const db = getDb();
-  if (!db) return fallback;
+  const pool = await getPool().catch(() => null);
+  if (!pool) return fallback;
 
   try {
-    const [
-      settingsRows,
-      serviceRows,
-      projectRows,
-      pricingRows,
-      testimonialRows,
-      logoRows,
-      faqRows,
-      assetRows,
-    ] = await Promise.all([
-      db.select().from(siteSettings).where(eq(siteSettings.key, 'main')).limit(1),
-      db.select().from(services).orderBy(asc(services.sortOrder), asc(services.id)),
-      db.select().from(portfolioProjects).orderBy(asc(portfolioProjects.sortOrder), desc(portfolioProjects.id)),
-      db.select().from(pricingPlans).orderBy(asc(pricingPlans.sortOrder), asc(pricingPlans.id)),
-      db.select().from(testimonials).orderBy(desc(testimonials.id)),
-      db.select().from(clientLogos).orderBy(asc(clientLogos.sortOrder), asc(clientLogos.id)),
-      db.select().from(faqs).orderBy(asc(faqs.sortOrder), asc(faqs.id)),
-      db.select().from(mediaAssets).where(eq(mediaAssets.isPublicAsset, true)).orderBy(desc(mediaAssets.id)),
+    const [sRes, svcRes, projRes, priceRes, testRes, logoRes, faqRes, assetRes] = await Promise.all([
+      pool.query("SELECT * FROM site_settings WHERE key = 'main' LIMIT 1"),
+      pool.query('SELECT * FROM services ORDER BY sort_order ASC, id ASC'),
+      pool.query('SELECT * FROM portfolio_projects ORDER BY sort_order ASC, id DESC'),
+      pool.query('SELECT * FROM pricing_plans ORDER BY sort_order ASC, id ASC'),
+      pool.query('SELECT * FROM testimonials ORDER BY id DESC'),
+      pool.query('SELECT * FROM client_logos ORDER BY sort_order ASC, id ASC'),
+      pool.query('SELECT * FROM faqs ORDER BY sort_order ASC, id ASC'),
+      pool.query('SELECT * FROM media_assets WHERE is_public_asset = true ORDER BY id DESC'),
     ]);
 
-    const s = settingsRows[0];
     return {
-      settings: s
-        ? {
-            id: s.id,
-            key: s.key,
-            brandName: s.brandName,
-            logoImageUrl: s.logoImageUrl,
-            heroHeadline: s.heroHeadline,
-            heroSubheadline: s.heroSubheadline,
-            heroCtaText: s.heroCtaText,
-            heroVideoUrl: s.heroVideoUrl,
-            heroFallbackImage: s.heroFallbackImage,
-            whatsappNumber: s.whatsappNumber,
-            whatsappPrefill: s.whatsappPrefill,
-            contactEmail: s.contactEmail,
-            contactPhone: s.contactPhone,
-            officeAddress: s.officeAddress,
-            socialLinks: safeJsonParse(s.socialLinksJson, DEFAULT_SETTINGS.socialLinks),
-            stats: safeJsonParse(s.statsJson, DEFAULT_SETTINGS.stats),
-            seoTitle: s.seoTitle,
-            seoDescription: s.seoDescription,
-            seoCanonical: s.seoCanonical,
-          }
-        : DEFAULT_SETTINGS,
-      services:
-        serviceRows.length > 0
-          ? serviceRows.map((r) => ({ ...r, deliverables: safeJsonParse(r.deliverablesJson, []) }))
-          : DEFAULT_SERVICES,
-      projects:
-        projectRows.length > 0
-          ? projectRows.map((r) => ({ ...r, deliverables: safeJsonParse(r.deliverablesJson, []) }))
-          : DEFAULT_PROJECTS,
-      pricing:
-        pricingRows.length > 0
-          ? pricingRows.map((r) => ({ ...r, features: safeJsonParse(r.featuresJson, []) }))
-          : DEFAULT_PRICING,
-      testimonials:
-        testimonialRows.length > 0
-          ? testimonialRows.map((r) => ({ ...r, createdAt: r.createdAt ? r.createdAt.toISOString() : null }))
-          : DEFAULT_TESTIMONIALS,
-      clientLogos: logoRows,
-      faqs: faqRows.length > 0 ? faqRows : DEFAULT_FAQS,
-      assets:
-        assetRows.length > 0
-          ? assetRows.map((r) => ({ ...r, createdAt: r.createdAt ? r.createdAt.toISOString() : null }))
-          : DEFAULT_ASSETS,
+      settings: sRes.rows[0] ? mapSettingsRow(sRes.rows[0]) : DEFAULT_SETTINGS,
+      services: svcRes.rows.length > 0 ? svcRes.rows.map(mapServiceRow) : DEFAULT_SERVICES,
+      projects: projRes.rows.length > 0 ? projRes.rows.map(mapProjectRow) : DEFAULT_PROJECTS,
+      pricing: priceRes.rows.length > 0 ? priceRes.rows.map(mapPricingRow) : DEFAULT_PRICING,
+      testimonials: testRes.rows.length > 0 ? testRes.rows.map(mapTestimonialRow) : DEFAULT_TESTIMONIALS,
+      clientLogos: logoRes.rows.map(mapLogoRow),
+      faqs: faqRes.rows.length > 0 ? faqRes.rows.map(mapFaqRow) : DEFAULT_FAQS,
+      assets: assetRes.rows.length > 0 ? assetRes.rows.map(mapAssetRow) : DEFAULT_ASSETS,
     };
   } catch (err) {
     console.warn('Bootstrap DB fallback:', err);
@@ -796,665 +810,623 @@ async function getBootstrapPayload() {
   }
 }
 
-app.get('/sitemap.xml', asyncHandler(async (req, res) => {
-  const baseUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
-  const data = await getBootstrapPayload();
-  const staticPaths = ['/', '/about', '/services', '/work', '/pricing', '/assets', '/contact', '/privacy-policy', '/terms-and-conditions'];
-  const dynamicPaths = [
-    ...data.services.map((s) => `/services/${s.slug}`),
-    ...data.projects.map((p) => `/work/${p.slug}`),
-  ];
-  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[...staticPaths, ...dynamicPaths]
-    .map((p) => `  <url><loc>${baseUrl}${p}</loc><changefreq>weekly</changefreq></url>`)
-    .join('\n')}\n</urlset>`;
-  res.type('application/xml').send(xml);
-}));
-
-// Public API
-app.get('/api/bootstrap', asyncHandler(async (_req, res) => {
-  const payload = await getBootstrapPayload();
-  res.json(payload);
-}));
-
-app.post('/api/enquiries', async (req, res) => {
-  const {
-    fullName,
-    email,
-    phone,
-    companyName,
-    websiteUrl,
-    services: selectedServices,
-    budget,
-    timeline,
-    description,
-  } = req.body || {};
-
-  if (!fullName || typeof fullName !== 'string' || fullName.trim().length < 2) {
-    return res.status(400).json({ error: 'Please provide your full name.' });
-  }
-  if (!email || typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-    return res.status(400).json({ error: 'Please provide a valid email address.' });
-  }
-  if (!phone || typeof phone !== 'string' || phone.replace(/[^0-9]/g, '').length < 7) {
-    return res.status(400).json({ error: 'Please provide a valid phone number.' });
-  }
-  if (!description || typeof description !== 'string' || description.trim().length < 10) {
-    return res.status(400).json({ error: 'Please provide a brief project description.' });
-  }
-  const serviceList = Array.isArray(selectedServices)
-    ? selectedServices.filter((s) => typeof s === 'string' && s.trim().length > 0)
-    : [];
-  if (serviceList.length === 0) {
-    return res.status(400).json({ error: 'Please select at least one service.' });
-  }
-
-  const db = requireDb(res);
-  if (!db) return;
-
+// ===================================================
+// MAIN REQUEST ROUTER
+// ===================================================
+export default async function handler(req, res) {
   try {
-    const inserted = await db
-      .insert(enquiries)
-      .values({
-        fullName: fullName.trim(),
-        email: email.trim(),
-        phone: phone.trim(),
-        companyName: typeof companyName === 'string' ? companyName.trim() : '',
-        websiteUrl: sanitizeUrl(typeof websiteUrl === 'string' ? websiteUrl : ''),
-        servicesJson: JSON.stringify(serviceList),
-        budget: typeof budget === 'string' && budget.trim() ? budget.trim() : 'Not specified',
-        timeline: typeof timeline === 'string' && timeline.trim() ? timeline.trim() : 'Flexible',
-        description: description.trim(),
-        status: 'new',
-      })
-      .returning();
+    const method = (req.method || 'GET').toUpperCase();
+    const pathname = getPathname(req);
 
-    const row = inserted[0];
-    return res.status(201).json({
-      enquiry: {
-        ...row,
-        services: safeJsonParse(row.servicesJson, []),
-        createdAt: row.createdAt ? row.createdAt.toISOString() : null,
-      },
-    });
-  } catch (err) {
-    console.error('Enquiry submit error:', err);
-    return res.status(500).json({ error: 'Failed to submit project enquiry.' });
-  }
-});
+    // Health check
+    if (method === 'GET' && (pathname === '/api' || pathname === '/api/index' || pathname === '/api/health')) {
+      return sendJson(res, 200, {
+        ok: true,
+        authMode: 'gmail',
+        dbConfigured: Boolean(process.env.SQL_HOST),
+        runtime: 'vercel-zero-dep',
+      });
+    }
 
-// ===================================================
-// AUTH ROUTES
-// ===================================================
-app.get('/api/auth/status', asyncHandler(async (_req, res) => {
-  const adminEmail = getConfiguredAdminEmail();
-  if (hasEnvAdminPassword()) {
-    return res.json({ configured: true, needsSetup: false, adminEmail });
-  }
-  const claimed = await loadClaimedCredential();
-  return res.json({
-    configured: Boolean(claimed),
-    needsSetup: !claimed,
-    adminEmail: claimed?.email || adminEmail,
-  });
-}));
+    // SEO routes
+    if (method === 'GET' && pathname === '/robots.txt') {
+      const baseUrl = getBaseUrl(req);
+      return sendText(
+        res,
+        200,
+        'text/plain; charset=utf-8',
+        [
+          'User-agent: *',
+          'Allow: /',
+          'Disallow: /admin',
+          'Disallow: /api/',
+          `Sitemap: ${baseUrl}/sitemap.xml`,
+        ].join('\n')
+      );
+    }
 
-app.post('/api/auth/setup', asyncHandler(async (req, res) => {
-  if (hasEnvAdminPassword()) {
-    return res.status(403).json({
-      error: 'Admin password is already configured via server environment variables.',
-    });
-  }
-  const existing = await loadClaimedCredential();
-  if (existing) {
-    return res.status(403).json({
-      error: 'Admin password has already been claimed. Please sign in.',
-    });
-  }
+    if (method === 'GET' && pathname === '/sitemap.xml') {
+      const baseUrl = getBaseUrl(req);
+      const data = await getBootstrapPayload();
+      const staticPaths = [
+        '/',
+        '/about',
+        '/services',
+        '/work',
+        '/pricing',
+        '/assets',
+        '/contact',
+        '/privacy-policy',
+        '/terms-and-conditions',
+      ];
+      const dynamicPaths = [
+        ...data.services.map((s) => `/services/${s.slug}`),
+        ...data.projects.map((p) => `/work/${p.slug}`),
+      ];
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[
+        ...staticPaths,
+        ...dynamicPaths,
+      ]
+        .map((p) => `  <url><loc>${baseUrl}${p}</loc><changefreq>weekly</changefreq></url>`)
+        .join('\n')}\n</urlset>`;
+      return sendText(res, 200, 'application/xml; charset=utf-8', xml);
+    }
 
-  const expectedEmail = getConfiguredAdminEmail();
-  const normalizedEmail = String(req.body?.email || '').trim().toLowerCase();
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
-
-  if (normalizedEmail !== expectedEmail) {
-    return res.status(400).json({ error: `Use the authorized admin login ID (${expectedEmail}).` });
-  }
-  if (password.length < 8) {
-    return res.status(400).json({ error: 'Password must be at least 8 characters long.' });
-  }
-
-  const { salt, hash } = hashPasswordScrypt(password);
-  const storedValue = `scrypt:${salt}:${hash}`;
-
-  const db = getDb();
-  if (db) {
-    try {
-      const inserted = await db
-        .insert(users)
-        .values({ uid: CREDENTIAL_UID, email: normalizedEmail, role: storedValue })
-        .onConflictDoNothing({ target: users.uid })
-        .returning();
-      if (inserted.length === 0) {
-        await loadClaimedCredential();
-        return res.status(403).json({
-          error: 'Admin password has already been claimed. Please sign in.',
-        });
+    // Serve uploaded files with strict path confinement
+    if (method === 'GET' && pathname.startsWith('/uploads/')) {
+      const filename = path.basename(pathname.slice('/uploads/'.length));
+      const resolved = path.resolve(UPLOADS_DIR, filename);
+      if (!resolved.startsWith(UPLOADS_DIR + path.sep) || !fs.existsSync(resolved)) {
+        return sendJson(res, 404, { error: 'File not found' });
       }
-    } catch (err) {
-      console.warn('Could not persist claimed admin hash to DB:', err);
+      const ext = path.extname(filename).toLowerCase();
+      res.statusCode = 200;
+      res.setHeader('Content-Type', EXT_TO_MIME[ext] || 'application/octet-stream');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      fs.createReadStream(resolved).pipe(res);
+      return;
+    }
+
+    // Public bootstrap
+    if (method === 'GET' && pathname === '/api/bootstrap') {
+      const payload = await getBootstrapPayload();
+      return sendJson(res, 200, payload);
+    }
+
+    // Public enquiry submission
+    if (method === 'POST' && pathname === '/api/enquiries') {
+      const body = await readJsonBody(req);
+      const { fullName, email, phone, companyName, websiteUrl, services: selectedServices, budget, timeline, description } = body;
+
+      if (!fullName || typeof fullName !== 'string' || fullName.trim().length < 2) {
+        return sendJson(res, 400, { error: 'Please provide your full name.' });
+      }
+      if (!email || typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+        return sendJson(res, 400, { error: 'Please provide a valid email address.' });
+      }
+      if (!phone || typeof phone !== 'string' || phone.replace(/[^0-9]/g, '').length < 7) {
+        return sendJson(res, 400, { error: 'Please provide a valid phone number.' });
+      }
+      if (!description || typeof description !== 'string' || description.trim().length < 10) {
+        return sendJson(res, 400, { error: 'Please provide a brief project description.' });
+      }
+      const serviceList = Array.isArray(selectedServices)
+        ? selectedServices.filter((s) => typeof s === 'string' && s.trim().length > 0)
+        : [];
+      if (serviceList.length === 0) {
+        return sendJson(res, 400, { error: 'Please select at least one service.' });
+      }
+
+      const pool = await requirePool(res);
+      if (!pool) return;
+
+      const inserted = await pool.query(
+        `INSERT INTO enquiries (full_name, email, phone, company_name, website_url, services_json, budget, timeline, description, status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'new') RETURNING *`,
+        [
+          fullName.trim(),
+          email.trim(),
+          phone.trim(),
+          typeof companyName === 'string' ? companyName.trim() : '',
+          sanitizeUrl(typeof websiteUrl === 'string' ? websiteUrl : ''),
+          JSON.stringify(serviceList),
+          typeof budget === 'string' && budget.trim() ? budget.trim() : 'Not specified',
+          typeof timeline === 'string' && timeline.trim() ? timeline.trim() : 'Flexible',
+          description.trim(),
+        ]
+      );
+      return sendJson(res, 201, { enquiry: mapEnquiryRow(inserted.rows[0]) });
+    }
+
+    // Gmail auth verification endpoint
+    if (method === 'GET' && pathname === '/api/auth/me') {
+      const auth = await authenticateRequest(req);
+      if (auth.errorStatus) {
+        return sendJson(res, auth.errorStatus, { error: auth.errorMessage });
+      }
+      return sendJson(res, 200, { user: auth.user });
+    }
+
+    // ===================================================
+    // PROTECTED ADMIN CMS ROUTES
+    // ===================================================
+    if (pathname.startsWith('/api/admin/')) {
+      const admin = await requireAdminUser(req, res);
+      if (!admin) return;
+
+      // Settings
+      if (method === 'PUT' && pathname === '/api/admin/settings') {
+        const pool = await requirePool(res);
+        if (!pool) return;
+        const p = await readJsonBody(req);
+        const curRes = await pool.query("SELECT * FROM site_settings WHERE key = 'main' LIMIT 1");
+        const c = curRes.rows[0];
+
+        const vals = [
+          p.brandName?.trim() || c?.brand_name || DEFAULT_SETTINGS.brandName,
+          p.logoImageUrl !== undefined ? sanitizeUrl(p.logoImageUrl) : c?.logo_image_url || '',
+          p.heroHeadline?.trim() || c?.hero_headline || DEFAULT_SETTINGS.heroHeadline,
+          p.heroSubheadline?.trim() || c?.hero_subheadline || DEFAULT_SETTINGS.heroSubheadline,
+          p.heroCtaText?.trim() || c?.hero_cta_text || DEFAULT_SETTINGS.heroCtaText,
+          p.heroVideoUrl !== undefined ? sanitizeUrl(p.heroVideoUrl) : c?.hero_video_url || DEFAULT_SETTINGS.heroVideoUrl,
+          p.heroFallbackImage !== undefined
+            ? sanitizeUrl(p.heroFallbackImage) || DEFAULT_SETTINGS.heroFallbackImage
+            : c?.hero_fallback_image || DEFAULT_SETTINGS.heroFallbackImage,
+          p.whatsappNumber !== undefined
+            ? String(p.whatsappNumber).replace(/[^0-9+]/g, '').slice(0, 20)
+            : c?.whatsapp_number || '',
+          p.whatsappPrefill !== undefined
+            ? String(p.whatsappPrefill).trim()
+            : c?.whatsapp_prefill || DEFAULT_SETTINGS.whatsappPrefill,
+          p.contactEmail?.trim() || c?.contact_email || DEFAULT_SETTINGS.contactEmail,
+          p.contactPhone !== undefined ? String(p.contactPhone).trim() : c?.contact_phone || '',
+          p.officeAddress?.trim() || c?.office_address || DEFAULT_SETTINGS.officeAddress,
+          p.socialLinks !== undefined
+            ? JSON.stringify(p.socialLinks)
+            : c?.social_links_json || JSON.stringify(DEFAULT_SETTINGS.socialLinks),
+          p.stats !== undefined
+            ? JSON.stringify(p.stats)
+            : c?.stats_json || JSON.stringify(DEFAULT_SETTINGS.stats),
+          p.seoTitle?.trim() || c?.seo_title || DEFAULT_SETTINGS.seoTitle,
+          p.seoDescription?.trim() || c?.seo_description || DEFAULT_SETTINGS.seoDescription,
+          p.seoCanonical !== undefined ? sanitizeUrl(p.seoCanonical) : c?.seo_canonical || '',
+        ];
+
+        const saved = c
+          ? await pool.query(
+              `UPDATE site_settings SET
+                brand_name=$1, logo_image_url=$2, hero_headline=$3, hero_subheadline=$4,
+                hero_cta_text=$5, hero_video_url=$6, hero_fallback_image=$7, whatsapp_number=$8,
+                whatsapp_prefill=$9, contact_email=$10, contact_phone=$11, office_address=$12,
+                social_links_json=$13, stats_json=$14, seo_title=$15, seo_description=$16,
+                seo_canonical=$17, updated_at=NOW()
+               WHERE key='main' RETURNING *`,
+              vals
+            )
+          : await pool.query(
+              `INSERT INTO site_settings (
+                key, brand_name, logo_image_url, hero_headline, hero_subheadline,
+                hero_cta_text, hero_video_url, hero_fallback_image, whatsapp_number,
+                whatsapp_prefill, contact_email, contact_phone, office_address,
+                social_links_json, stats_json, seo_title, seo_description, seo_canonical
+              ) VALUES ('main',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
+              vals
+            );
+        return sendJson(res, 200, { settings: mapSettingsRow(saved.rows[0]) });
+      }
+
+      // Enquiries list
+      if (method === 'GET' && pathname === '/api/admin/enquiries') {
+        const pool = await getPool().catch(() => null);
+        if (!pool) return sendJson(res, 200, { enquiries: [] });
+        const rows = await pool.query('SELECT * FROM enquiries ORDER BY created_at DESC');
+        return sendJson(res, 200, { enquiries: rows.rows.map(mapEnquiryRow) });
+      }
+
+      // Assets list
+      if (method === 'GET' && pathname === '/api/admin/assets') {
+        const pool = await getPool().catch(() => null);
+        if (!pool) return sendJson(res, 200, { assets: DEFAULT_ASSETS });
+        const rows = await pool.query('SELECT * FROM media_assets ORDER BY id DESC');
+        return sendJson(res, 200, { assets: rows.rows.map(mapAssetRow) });
+      }
+
+      // Media Upload (multipart/form-data)
+      if (method === 'POST' && pathname === '/api/admin/upload') {
+        const raw = await readRawBody(req, 25 * 1024 * 1024);
+        const { fields, file } = parseMultipart(raw, req.headers['content-type']);
+        if (!file || !file.buffer || file.buffer.length === 0) {
+          return sendJson(res, 400, { error: 'No file uploaded' });
+        }
+        const ext = ALLOWED_MIME_EXT[file.mimetype];
+        if (!ext) {
+          return sendJson(res, 400, {
+            error: 'Only JPG, PNG, WebP, GIF, MP4, and WebM files are allowed.',
+          });
+        }
+        if (!fs.existsSync(UPLOADS_DIR)) {
+          fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+        }
+        const filename = `${crypto.randomUUID()}${ext}`;
+        const destPath = path.resolve(UPLOADS_DIR, filename);
+        if (!destPath.startsWith(UPLOADS_DIR + path.sep)) {
+          return sendJson(res, 400, { error: 'Invalid upload destination' });
+        }
+        fs.writeFileSync(destPath, file.buffer);
+
+        const fileUrl = `/uploads/${filename}`;
+        const assetType = file.mimetype.startsWith('video/') ? 'video' : 'image';
+        const title = fields.title?.trim() || file.originalname;
+        const category = fields.category?.trim() || 'Uploads';
+        const description = fields.description?.trim() || '';
+        const isPublicAsset = fields.isPublicAsset === 'true';
+
+        const pool = await getPool().catch(() => null);
+        if (!pool) {
+          return sendJson(res, 201, {
+            fileUrl,
+            asset: {
+              id: Date.now(),
+              title,
+              assetType,
+              category,
+              fileUrl,
+              description,
+              isPublicAsset,
+              createdAt: new Date().toISOString(),
+            },
+          });
+        }
+        const inserted = await pool.query(
+          `INSERT INTO media_assets (title, asset_type, category, file_url, description, is_public_asset)
+           VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+          [title, assetType, category, fileUrl, description, isPublicAsset]
+        );
+        return sendJson(res, 201, { fileUrl, asset: mapAssetRow(inserted.rows[0]) });
+      }
+
+      // Enquiries update/delete
+      const enqMatch = pathname.match(/^\/api\/admin\/enquiries\/(\d+)$/);
+      if (enqMatch) {
+        const pool = await requirePool(res);
+        if (!pool) return;
+        const id = Number(enqMatch[1]);
+        if (method === 'PATCH') {
+          const b = await readJsonBody(req);
+          const status = String(b.status || '');
+          if (!['new', 'in_review', 'contacted', 'archived'].includes(status)) {
+            return sendJson(res, 400, { error: 'Invalid status' });
+          }
+          const r = await pool.query('UPDATE enquiries SET status=$1 WHERE id=$2 RETURNING *', [status, id]);
+          if (!r.rows[0]) return sendJson(res, 404, { error: 'Enquiry not found' });
+          return sendJson(res, 200, { enquiry: mapEnquiryRow(r.rows[0]) });
+        }
+        if (method === 'DELETE') {
+          await pool.query('DELETE FROM enquiries WHERE id=$1', [id]);
+          return sendJson(res, 200, { ok: true });
+        }
+      }
+
+      // Services CRUD
+      if (method === 'POST' && pathname === '/api/admin/services') {
+        const pool = await requirePool(res);
+        if (!pool) return;
+        const b = await readJsonBody(req);
+        const r = await pool.query(
+          `INSERT INTO services (slug, number_label, title, short_description, full_description, image_url, deliverables_json, timeline, sort_order)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+          [
+            slugify(b.slug || b.title, 'service'),
+            String(b.numberLabel || '01').trim(),
+            String(b.title || '').trim(),
+            String(b.shortDescription || '').trim(),
+            String(b.fullDescription || '').trim(),
+            sanitizeUrl(b.imageUrl || ''),
+            JSON.stringify(Array.isArray(b.deliverables) ? b.deliverables : []),
+            String(b.timeline || '').trim(),
+            Number.isFinite(b.sortOrder) ? b.sortOrder : 0,
+          ]
+        );
+        return sendJson(res, 201, { service: mapServiceRow(r.rows[0]) });
+      }
+      const svcMatch = pathname.match(/^\/api\/admin\/services\/(\d+)$/);
+      if (svcMatch) {
+        const pool = await requirePool(res);
+        if (!pool) return;
+        const id = Number(svcMatch[1]);
+        if (method === 'PUT') {
+          const b = await readJsonBody(req);
+          const r = await pool.query(
+            `UPDATE services SET slug=$1, number_label=$2, title=$3, short_description=$4, full_description=$5, image_url=$6, deliverables_json=$7, timeline=$8, sort_order=$9
+             WHERE id=$10 RETURNING *`,
+            [
+              slugify(b.slug || b.title, 'service'),
+              String(b.numberLabel || '01').trim(),
+              String(b.title || '').trim(),
+              String(b.shortDescription || '').trim(),
+              String(b.fullDescription || '').trim(),
+              sanitizeUrl(b.imageUrl || ''),
+              JSON.stringify(Array.isArray(b.deliverables) ? b.deliverables : []),
+              String(b.timeline || '').trim(),
+              Number.isFinite(b.sortOrder) ? b.sortOrder : 0,
+              id,
+            ]
+          );
+          return sendJson(res, 200, { service: r.rows[0] ? mapServiceRow(r.rows[0]) : null });
+        }
+        if (method === 'DELETE') {
+          await pool.query('DELETE FROM services WHERE id=$1', [id]);
+          return sendJson(res, 200, { ok: true });
+        }
+      }
+
+      // Projects CRUD
+      if (method === 'POST' && pathname === '/api/admin/projects') {
+        const pool = await requirePool(res);
+        if (!pool) return;
+        const b = await readJsonBody(req);
+        const r = await pool.query(
+          `INSERT INTO portfolio_projects (slug, title, client_name, category, short_description, full_description, challenge, solution, image_url, video_url, deliverables_json, year, sort_order)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+          [
+            slugify(b.slug || b.title, 'project'),
+            String(b.title || '').trim(),
+            String(b.clientName || '').trim(),
+            String(b.category || 'Website Design').trim(),
+            String(b.shortDescription || '').trim(),
+            String(b.fullDescription || '').trim(),
+            String(b.challenge || '').trim(),
+            String(b.solution || '').trim(),
+            sanitizeUrl(b.imageUrl || ''),
+            sanitizeUrl(b.videoUrl || ''),
+            JSON.stringify(Array.isArray(b.deliverables) ? b.deliverables : []),
+            String(b.year || new Date().getFullYear()).trim(),
+            Number.isFinite(b.sortOrder) ? b.sortOrder : 0,
+          ]
+        );
+        return sendJson(res, 201, { project: mapProjectRow(r.rows[0]) });
+      }
+      const projMatch = pathname.match(/^\/api\/admin\/projects\/(\d+)$/);
+      if (projMatch) {
+        const pool = await requirePool(res);
+        if (!pool) return;
+        const id = Number(projMatch[1]);
+        if (method === 'PUT') {
+          const b = await readJsonBody(req);
+          const r = await pool.query(
+            `UPDATE portfolio_projects SET slug=$1, title=$2, client_name=$3, category=$4, short_description=$5, full_description=$6, challenge=$7, solution=$8, image_url=$9, video_url=$10, deliverables_json=$11, year=$12, sort_order=$13
+             WHERE id=$14 RETURNING *`,
+            [
+              slugify(b.slug || b.title, 'project'),
+              String(b.title || '').trim(),
+              String(b.clientName || '').trim(),
+              String(b.category || 'Website Design').trim(),
+              String(b.shortDescription || '').trim(),
+              String(b.fullDescription || '').trim(),
+              String(b.challenge || '').trim(),
+              String(b.solution || '').trim(),
+              sanitizeUrl(b.imageUrl || ''),
+              sanitizeUrl(b.videoUrl || ''),
+              JSON.stringify(Array.isArray(b.deliverables) ? b.deliverables : []),
+              String(b.year || new Date().getFullYear()).trim(),
+              Number.isFinite(b.sortOrder) ? b.sortOrder : 0,
+              id,
+            ]
+          );
+          return sendJson(res, 200, { project: r.rows[0] ? mapProjectRow(r.rows[0]) : null });
+        }
+        if (method === 'DELETE') {
+          await pool.query('DELETE FROM portfolio_projects WHERE id=$1', [id]);
+          return sendJson(res, 200, { ok: true });
+        }
+      }
+
+      // Pricing CRUD
+      if (method === 'POST' && pathname === '/api/admin/pricing') {
+        const pool = await requirePool(res);
+        if (!pool) return;
+        const b = await readJsonBody(req);
+        const r = await pool.query(
+          `INSERT INTO pricing_plans (category, plan_name, price_label, duration, description, features_json, is_highlighted, is_sample_price, sort_order)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+          [
+            String(b.category || 'Website Development').trim(),
+            String(b.planName || '').trim(),
+            String(b.priceLabel || '').trim(),
+            String(b.duration || '').trim(),
+            String(b.description || '').trim(),
+            JSON.stringify(Array.isArray(b.features) ? b.features : []),
+            Boolean(b.isHighlighted),
+            Boolean(b.isSamplePrice),
+            Number.isFinite(b.sortOrder) ? b.sortOrder : 0,
+          ]
+        );
+        return sendJson(res, 201, { plan: mapPricingRow(r.rows[0]) });
+      }
+      const priceMatch = pathname.match(/^\/api\/admin\/pricing\/(\d+)$/);
+      if (priceMatch) {
+        const pool = await requirePool(res);
+        if (!pool) return;
+        const id = Number(priceMatch[1]);
+        if (method === 'PUT') {
+          const b = await readJsonBody(req);
+          const r = await pool.query(
+            `UPDATE pricing_plans SET category=$1, plan_name=$2, price_label=$3, duration=$4, description=$5, features_json=$6, is_highlighted=$7, is_sample_price=$8, sort_order=$9
+             WHERE id=$10 RETURNING *`,
+            [
+              String(b.category || 'Website Development').trim(),
+              String(b.planName || '').trim(),
+              String(b.priceLabel || '').trim(),
+              String(b.duration || '').trim(),
+              String(b.description || '').trim(),
+              JSON.stringify(Array.isArray(b.features) ? b.features : []),
+              Boolean(b.isHighlighted),
+              Boolean(b.isSamplePrice),
+              Number.isFinite(b.sortOrder) ? b.sortOrder : 0,
+              id,
+            ]
+          );
+          return sendJson(res, 200, { plan: r.rows[0] ? mapPricingRow(r.rows[0]) : null });
+        }
+        if (method === 'DELETE') {
+          await pool.query('DELETE FROM pricing_plans WHERE id=$1', [id]);
+          return sendJson(res, 200, { ok: true });
+        }
+      }
+
+      // Testimonials CRUD
+      if (method === 'POST' && pathname === '/api/admin/testimonials') {
+        const pool = await requirePool(res);
+        if (!pool) return;
+        const b = await readJsonBody(req);
+        const r = await pool.query(
+          `INSERT INTO testimonials (client_name, company, role, avatar_url, service, review, rating)
+           VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+          [
+            String(b.clientName || '').trim(),
+            String(b.company || '').trim(),
+            String(b.role || '').trim(),
+            sanitizeUrl(b.avatarUrl || ''),
+            String(b.service || '').trim(),
+            String(b.review || '').trim(),
+            Math.min(5, Math.max(1, Number(b.rating) || 5)),
+          ]
+        );
+        return sendJson(res, 201, { testimonial: mapTestimonialRow(r.rows[0]) });
+      }
+      const testMatch = pathname.match(/^\/api\/admin\/testimonials\/(\d+)$/);
+      if (testMatch) {
+        const pool = await requirePool(res);
+        if (!pool) return;
+        const id = Number(testMatch[1]);
+        if (method === 'PUT') {
+          const b = await readJsonBody(req);
+          const r = await pool.query(
+            `UPDATE testimonials SET client_name=$1, company=$2, role=$3, avatar_url=$4, service=$5, review=$6, rating=$7
+             WHERE id=$8 RETURNING *`,
+            [
+              String(b.clientName || '').trim(),
+              String(b.company || '').trim(),
+              String(b.role || '').trim(),
+              sanitizeUrl(b.avatarUrl || ''),
+              String(b.service || '').trim(),
+              String(b.review || '').trim(),
+              Math.min(5, Math.max(1, Number(b.rating) || 5)),
+              id,
+            ]
+          );
+          return sendJson(res, 200, { testimonial: r.rows[0] ? mapTestimonialRow(r.rows[0]) : null });
+        }
+        if (method === 'DELETE') {
+          await pool.query('DELETE FROM testimonials WHERE id=$1', [id]);
+          return sendJson(res, 200, { ok: true });
+        }
+      }
+
+      // Client Logos CRUD
+      if (method === 'POST' && pathname === '/api/admin/logos') {
+        const pool = await requirePool(res);
+        if (!pool) return;
+        const b = await readJsonBody(req);
+        const r = await pool.query(
+          `INSERT INTO client_logos (name, logo_url, website_url, sort_order)
+           VALUES ($1,$2,$3,$4) RETURNING *`,
+          [
+            String(b.name || '').trim(),
+            sanitizeUrl(b.logoUrl || ''),
+            sanitizeUrl(b.websiteUrl || ''),
+            Number.isFinite(b.sortOrder) ? b.sortOrder : 0,
+          ]
+        );
+        return sendJson(res, 201, { logo: mapLogoRow(r.rows[0]) });
+      }
+      const logoMatch = pathname.match(/^\/api\/admin\/logos\/(\d+)$/);
+      if (logoMatch) {
+        const pool = await requirePool(res);
+        if (!pool) return;
+        const id = Number(logoMatch[1]);
+        if (method === 'PUT') {
+          const b = await readJsonBody(req);
+          const r = await pool.query(
+            `UPDATE client_logos SET name=$1, logo_url=$2, website_url=$3, sort_order=$4
+             WHERE id=$5 RETURNING *`,
+            [
+              String(b.name || '').trim(),
+              sanitizeUrl(b.logoUrl || ''),
+              sanitizeUrl(b.websiteUrl || ''),
+              Number.isFinite(b.sortOrder) ? b.sortOrder : 0,
+              id,
+            ]
+          );
+          return sendJson(res, 200, { logo: r.rows[0] ? mapLogoRow(r.rows[0]) : null });
+        }
+        if (method === 'DELETE') {
+          await pool.query('DELETE FROM client_logos WHERE id=$1', [id]);
+          return sendJson(res, 200, { ok: true });
+        }
+      }
+
+      // FAQs CRUD
+      if (method === 'POST' && pathname === '/api/admin/faqs') {
+        const pool = await requirePool(res);
+        if (!pool) return;
+        const b = await readJsonBody(req);
+        const r = await pool.query(
+          `INSERT INTO faqs (category, question, answer, sort_order)
+           VALUES ($1,$2,$3,$4) RETURNING *`,
+          [
+            String(b.category || 'General').trim(),
+            String(b.question || '').trim(),
+            String(b.answer || '').trim(),
+            Number.isFinite(b.sortOrder) ? b.sortOrder : 0,
+          ]
+        );
+        return sendJson(res, 201, { faq: mapFaqRow(r.rows[0]) });
+      }
+      const faqMatch = pathname.match(/^\/api\/admin\/faqs\/(\d+)$/);
+      if (faqMatch) {
+        const pool = await requirePool(res);
+        if (!pool) return;
+        const id = Number(faqMatch[1]);
+        if (method === 'PUT') {
+          const b = await readJsonBody(req);
+          const r = await pool.query(
+            `UPDATE faqs SET category=$1, question=$2, answer=$3, sort_order=$4
+             WHERE id=$5 RETURNING *`,
+            [
+              String(b.category || 'General').trim(),
+              String(b.question || '').trim(),
+              String(b.answer || '').trim(),
+              Number.isFinite(b.sortOrder) ? b.sortOrder : 0,
+              id,
+            ]
+          );
+          return sendJson(res, 200, { faq: r.rows[0] ? mapFaqRow(r.rows[0]) : null });
+        }
+        if (method === 'DELETE') {
+          await pool.query('DELETE FROM faqs WHERE id=$1', [id]);
+          return sendJson(res, 200, { ok: true });
+        }
+      }
+
+      // Assets Delete
+      const assetMatch = pathname.match(/^\/api\/admin\/assets\/(\d+)$/);
+      if (assetMatch && method === 'DELETE') {
+        const pool = await requirePool(res);
+        if (!pool) return;
+        await pool.query('DELETE FROM media_assets WHERE id=$1', [Number(assetMatch[1])]);
+        return sendJson(res, 200, { ok: true });
+      }
+    }
+
+    return sendJson(res, 404, { error: 'API route not found' });
+  } catch (err) {
+    console.error('Unhandled Vercel API error:', err);
+    if (!res.headersSent) {
+      const status = typeof err?.statusCode === 'number' ? err.statusCode : 500;
+      const message = status < 500 && err instanceof Error ? err.message : 'Internal server error';
+      sendJson(res, status, { error: message });
     }
   }
-
-  inMemoryCredential = { email: normalizedEmail, salt, hash };
-  const token = issueAdminSessionToken(normalizedEmail);
-  return res.status(201).json({
-    token,
-    user: { id: 0, uid: 'local-admin', email: normalizedEmail, role: 'admin' },
-  });
-}));
-
-app.post('/api/auth/login', asyncHandler(async (req, res) => {
-  const clientKey = req.ip || 'unknown';
-  const rate = checkLoginRateLimit(clientKey);
-  if (!rate.allowed) {
-    return res.status(429).json({
-      error: `Too many failed sign-in attempts. Please wait ${rate.retryAfterSec}s and try again.`,
-    });
-  }
-
-  const normalizedEmail = String(req.body?.email || '').trim().toLowerCase();
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
-  if (!normalizedEmail || !password) {
-    return res.status(400).json({ error: 'Email and password are required.' });
-  }
-
-  if (hasEnvAdminPassword()) {
-    const expectedEmail = getConfiguredAdminEmail();
-    const okEmail = timingSafeEqualString(normalizedEmail, expectedEmail);
-    const okPass = timingSafeEqualString(password, process.env.ADMIN_PASSWORD);
-    if (!okEmail || !okPass) {
-      recordFailedLogin(clientKey);
-      return res.status(401).json({ error: 'Invalid login ID or password.' });
-    }
-    loginAttempts.delete(clientKey);
-    const token = issueAdminSessionToken(expectedEmail);
-    return res.json({
-      token,
-      user: { id: 0, uid: 'local-admin', email: expectedEmail, role: 'admin' },
-    });
-  }
-
-  const claimed = await loadClaimedCredential();
-  if (!claimed) {
-    return res.status(403).json({
-      error: 'Admin password is not configured yet. Complete first-time setup or set ADMIN_PASSWORD in Vercel Environment Variables.',
-    });
-  }
-
-  const okEmail = timingSafeEqualString(normalizedEmail, claimed.email);
-  const derived = crypto.scryptSync(password, claimed.salt, 64);
-  const expectedBuf = Buffer.from(claimed.hash, 'hex');
-  const okPass = derived.length === expectedBuf.length && crypto.timingSafeEqual(derived, expectedBuf);
-  if (!okEmail || !okPass) {
-    recordFailedLogin(clientKey);
-    return res.status(401).json({ error: 'Invalid login ID or password.' });
-  }
-
-  loginAttempts.delete(clientKey);
-  const token = issueAdminSessionToken(claimed.email);
-  return res.json({
-    token,
-    user: { id: 0, uid: 'local-admin', email: claimed.email, role: 'admin' },
-  });
-}));
-
-app.get('/api/auth/me', requireAdmin, (req, res) => {
-  res.json({ user: req.dbUser });
-});
-
-// ===================================================
-// PROTECTED ADMIN CMS ROUTES
-// ===================================================
-app.put('/api/admin/settings', requireAdmin, async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  try {
-    const payload = req.body || {};
-    const existingRows = await db.select().from(siteSettings).where(eq(siteSettings.key, 'main')).limit(1);
-    const current = existingRows[0];
-    const values = {
-      key: 'main',
-      brandName: payload.brandName?.trim() || current?.brandName || DEFAULT_SETTINGS.brandName,
-      logoImageUrl: payload.logoImageUrl !== undefined ? sanitizeUrl(payload.logoImageUrl) : (current?.logoImageUrl || ''),
-      heroHeadline: payload.heroHeadline?.trim() || current?.heroHeadline || DEFAULT_SETTINGS.heroHeadline,
-      heroSubheadline: payload.heroSubheadline?.trim() || current?.heroSubheadline || DEFAULT_SETTINGS.heroSubheadline,
-      heroCtaText: payload.heroCtaText?.trim() || current?.heroCtaText || DEFAULT_SETTINGS.heroCtaText,
-      heroVideoUrl: payload.heroVideoUrl !== undefined ? sanitizeUrl(payload.heroVideoUrl) : (current?.heroVideoUrl || DEFAULT_SETTINGS.heroVideoUrl),
-      heroFallbackImage: payload.heroFallbackImage !== undefined ? sanitizeUrl(payload.heroFallbackImage) || DEFAULT_SETTINGS.heroFallbackImage : (current?.heroFallbackImage || DEFAULT_SETTINGS.heroFallbackImage),
-      whatsappNumber: payload.whatsappNumber !== undefined ? String(payload.whatsappNumber).replace(/[^0-9+]/g, '').slice(0, 20) : (current?.whatsappNumber || ''),
-      whatsappPrefill: payload.whatsappPrefill !== undefined ? String(payload.whatsappPrefill).trim() : (current?.whatsappPrefill || DEFAULT_SETTINGS.whatsappPrefill),
-      contactEmail: payload.contactEmail?.trim() || current?.contactEmail || DEFAULT_SETTINGS.contactEmail,
-      contactPhone: payload.contactPhone !== undefined ? String(payload.contactPhone).trim() : (current?.contactPhone || ''),
-      officeAddress: payload.officeAddress?.trim() || current?.officeAddress || DEFAULT_SETTINGS.officeAddress,
-      socialLinksJson: payload.socialLinks !== undefined ? JSON.stringify(payload.socialLinks) : (current?.socialLinksJson || JSON.stringify(DEFAULT_SETTINGS.socialLinks)),
-      statsJson: payload.stats !== undefined ? JSON.stringify(payload.stats) : (current?.statsJson || JSON.stringify(DEFAULT_SETTINGS.stats)),
-      seoTitle: payload.seoTitle?.trim() || current?.seoTitle || DEFAULT_SETTINGS.seoTitle,
-      seoDescription: payload.seoDescription?.trim() || current?.seoDescription || DEFAULT_SETTINGS.seoDescription,
-      seoCanonical: payload.seoCanonical !== undefined ? sanitizeUrl(payload.seoCanonical) : (current?.seoCanonical || ''),
-      updatedAt: new Date(),
-    };
-    const saved = existingRows.length > 0
-      ? (await db.update(siteSettings).set(values).where(eq(siteSettings.key, 'main')).returning())[0]
-      : (await db.insert(siteSettings).values(values).returning())[0];
-    return res.json({
-      settings: {
-        ...saved,
-        socialLinks: safeJsonParse(saved.socialLinksJson, []),
-        stats: safeJsonParse(saved.statsJson, []),
-      },
-    });
-  } catch (err) {
-    console.error('Save settings error:', err);
-    return res.status(500).json({ error: 'Failed to save settings.' });
-  }
-});
-
-app.get('/api/admin/enquiries', requireAdmin, async (_req, res) => {
-  const db = getDb();
-  if (!db) return res.json({ enquiries: [] });
-  try {
-    const rows = await db.select().from(enquiries).orderBy(desc(enquiries.createdAt));
-    return res.json({
-      enquiries: rows.map((r) => ({
-        ...r,
-        services: safeJsonParse(r.servicesJson, []),
-        createdAt: r.createdAt ? r.createdAt.toISOString() : null,
-      })),
-    });
-  } catch (err) {
-    console.error('List enquiries error:', err);
-    return res.status(500).json({ error: 'Failed to fetch enquiries.' });
-  }
-});
-
-app.patch('/api/admin/enquiries/:id', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const id = Number(req.params.id);
-  const status = String(req.body?.status || '');
-  if (!Number.isInteger(id) || !['new', 'in_review', 'contacted', 'archived'].includes(status)) {
-    return res.status(400).json({ error: 'Invalid enquiry ID or status' });
-  }
-  const updated = await db.update(enquiries).set({ status }).where(eq(enquiries.id, id)).returning();
-  if (!updated[0]) return res.status(404).json({ error: 'Enquiry not found' });
-  return res.json({ enquiry: updated[0] });
-}));
-
-app.delete('/api/admin/enquiries/:id', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid ID' });
-  await db.delete(enquiries).where(eq(enquiries.id, id));
-  return res.json({ ok: true });
-}));
-
-app.post('/api/admin/services', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const b = req.body || {};
-  const inserted = await db
-    .insert(services)
-    .values({
-      slug: slugify(b.slug || b.title, 'service'),
-      numberLabel: String(b.numberLabel || '01').trim(),
-      title: String(b.title || '').trim(),
-      shortDescription: String(b.shortDescription || '').trim(),
-      fullDescription: String(b.fullDescription || '').trim(),
-      imageUrl: sanitizeUrl(b.imageUrl || ''),
-      deliverablesJson: JSON.stringify(Array.isArray(b.deliverables) ? b.deliverables : []),
-      timeline: String(b.timeline || '').trim(),
-      sortOrder: Number.isFinite(b.sortOrder) ? b.sortOrder : 0,
-    })
-    .returning();
-  return res.status(201).json({ service: inserted[0] });
-}));
-
-app.put('/api/admin/services/:id', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid ID' });
-  const b = req.body || {};
-  const updated = await db
-    .update(services)
-    .set({
-      slug: slugify(b.slug || b.title, 'service'),
-      numberLabel: String(b.numberLabel || '01').trim(),
-      title: String(b.title || '').trim(),
-      shortDescription: String(b.shortDescription || '').trim(),
-      fullDescription: String(b.fullDescription || '').trim(),
-      imageUrl: sanitizeUrl(b.imageUrl || ''),
-      deliverablesJson: JSON.stringify(Array.isArray(b.deliverables) ? b.deliverables : []),
-      timeline: String(b.timeline || '').trim(),
-      sortOrder: Number.isFinite(b.sortOrder) ? b.sortOrder : 0,
-    })
-    .where(eq(services.id, id))
-    .returning();
-  return res.json({ service: updated[0] });
-}));
-
-app.delete('/api/admin/services/:id', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid ID' });
-  await db.delete(services).where(eq(services.id, id));
-  return res.json({ ok: true });
-}));
-
-app.post('/api/admin/projects', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const b = req.body || {};
-  const inserted = await db
-    .insert(portfolioProjects)
-    .values({
-      slug: slugify(b.slug || b.title, 'project'),
-      title: String(b.title || '').trim(),
-      clientName: String(b.clientName || '').trim(),
-      category: String(b.category || 'Website Design').trim(),
-      shortDescription: String(b.shortDescription || '').trim(),
-      fullDescription: String(b.fullDescription || '').trim(),
-      challenge: String(b.challenge || '').trim(),
-      solution: String(b.solution || '').trim(),
-      imageUrl: sanitizeUrl(b.imageUrl || ''),
-      videoUrl: sanitizeUrl(b.videoUrl || ''),
-      deliverablesJson: JSON.stringify(Array.isArray(b.deliverables) ? b.deliverables : []),
-      year: String(b.year || new Date().getFullYear()).trim(),
-      sortOrder: Number.isFinite(b.sortOrder) ? b.sortOrder : 0,
-    })
-    .returning();
-  return res.status(201).json({ project: inserted[0] });
-}));
-
-app.put('/api/admin/projects/:id', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid ID' });
-  const b = req.body || {};
-  const updated = await db
-    .update(portfolioProjects)
-    .set({
-      slug: slugify(b.slug || b.title, 'project'),
-      title: String(b.title || '').trim(),
-      clientName: String(b.clientName || '').trim(),
-      category: String(b.category || 'Website Design').trim(),
-      shortDescription: String(b.shortDescription || '').trim(),
-      fullDescription: String(b.fullDescription || '').trim(),
-      challenge: String(b.challenge || '').trim(),
-      solution: String(b.solution || '').trim(),
-      imageUrl: sanitizeUrl(b.imageUrl || ''),
-      videoUrl: sanitizeUrl(b.videoUrl || ''),
-      deliverablesJson: JSON.stringify(Array.isArray(b.deliverables) ? b.deliverables : []),
-      year: String(b.year || new Date().getFullYear()).trim(),
-      sortOrder: Number.isFinite(b.sortOrder) ? b.sortOrder : 0,
-    })
-    .where(eq(portfolioProjects.id, id))
-    .returning();
-  return res.json({ project: updated[0] });
-}));
-
-app.delete('/api/admin/projects/:id', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid ID' });
-  await db.delete(portfolioProjects).where(eq(portfolioProjects.id, id));
-  return res.json({ ok: true });
-}));
-
-app.post('/api/admin/pricing', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const b = req.body || {};
-  const inserted = await db
-    .insert(pricingPlans)
-    .values({
-      category: String(b.category || 'Website Development').trim(),
-      planName: String(b.planName || '').trim(),
-      priceLabel: String(b.priceLabel || '').trim(),
-      duration: String(b.duration || '').trim(),
-      description: String(b.description || '').trim(),
-      featuresJson: JSON.stringify(Array.isArray(b.features) ? b.features : []),
-      isHighlighted: Boolean(b.isHighlighted),
-      isSamplePrice: Boolean(b.isSamplePrice),
-      sortOrder: Number.isFinite(b.sortOrder) ? b.sortOrder : 0,
-    })
-    .returning();
-  return res.status(201).json({ plan: inserted[0] });
-}));
-
-app.put('/api/admin/pricing/:id', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid ID' });
-  const b = req.body || {};
-  const updated = await db
-    .update(pricingPlans)
-    .set({
-      category: String(b.category || 'Website Development').trim(),
-      planName: String(b.planName || '').trim(),
-      priceLabel: String(b.priceLabel || '').trim(),
-      duration: String(b.duration || '').trim(),
-      description: String(b.description || '').trim(),
-      featuresJson: JSON.stringify(Array.isArray(b.features) ? b.features : []),
-      isHighlighted: Boolean(b.isHighlighted),
-      isSamplePrice: Boolean(b.isSamplePrice),
-      sortOrder: Number.isFinite(b.sortOrder) ? b.sortOrder : 0,
-    })
-    .where(eq(pricingPlans.id, id))
-    .returning();
-  return res.json({ plan: updated[0] });
-}));
-
-app.delete('/api/admin/pricing/:id', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid ID' });
-  await db.delete(pricingPlans).where(eq(pricingPlans.id, id));
-  return res.json({ ok: true });
-}));
-
-app.post('/api/admin/testimonials', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const b = req.body || {};
-  const inserted = await db
-    .insert(testimonials)
-    .values({
-      clientName: String(b.clientName || '').trim(),
-      company: String(b.company || '').trim(),
-      role: String(b.role || '').trim(),
-      avatarUrl: sanitizeUrl(b.avatarUrl || ''),
-      service: String(b.service || '').trim(),
-      review: String(b.review || '').trim(),
-      rating: Math.min(5, Math.max(1, Number(b.rating) || 5)),
-    })
-    .returning();
-  return res.status(201).json({ testimonial: inserted[0] });
-}));
-
-app.put('/api/admin/testimonials/:id', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid ID' });
-  const b = req.body || {};
-  const updated = await db
-    .update(testimonials)
-    .set({
-      clientName: String(b.clientName || '').trim(),
-      company: String(b.company || '').trim(),
-      role: String(b.role || '').trim(),
-      avatarUrl: sanitizeUrl(b.avatarUrl || ''),
-      service: String(b.service || '').trim(),
-      review: String(b.review || '').trim(),
-      rating: Math.min(5, Math.max(1, Number(b.rating) || 5)),
-    })
-    .where(eq(testimonials.id, id))
-    .returning();
-  return res.json({ testimonial: updated[0] });
-}));
-
-app.delete('/api/admin/testimonials/:id', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid ID' });
-  await db.delete(testimonials).where(eq(testimonials.id, id));
-  return res.json({ ok: true });
-}));
-
-app.post('/api/admin/logos', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const b = req.body || {};
-  const inserted = await db
-    .insert(clientLogos)
-    .values({
-      name: String(b.name || '').trim(),
-      logoUrl: sanitizeUrl(b.logoUrl || ''),
-      websiteUrl: sanitizeUrl(b.websiteUrl || ''),
-      sortOrder: Number.isFinite(b.sortOrder) ? b.sortOrder : 0,
-    })
-    .returning();
-  return res.status(201).json({ logo: inserted[0] });
-}));
-
-app.put('/api/admin/logos/:id', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid ID' });
-  const b = req.body || {};
-  const updated = await db
-    .update(clientLogos)
-    .set({
-      name: String(b.name || '').trim(),
-      logoUrl: sanitizeUrl(b.logoUrl || ''),
-      websiteUrl: sanitizeUrl(b.websiteUrl || ''),
-      sortOrder: Number.isFinite(b.sortOrder) ? b.sortOrder : 0,
-    })
-    .where(eq(clientLogos.id, id))
-    .returning();
-  return res.json({ logo: updated[0] });
-}));
-
-app.delete('/api/admin/logos/:id', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid ID' });
-  await db.delete(clientLogos).where(eq(clientLogos.id, id));
-  return res.json({ ok: true });
-}));
-
-app.post('/api/admin/faqs', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const b = req.body || {};
-  const inserted = await db
-    .insert(faqs)
-    .values({
-      category: String(b.category || 'General').trim(),
-      question: String(b.question || '').trim(),
-      answer: String(b.answer || '').trim(),
-      sortOrder: Number.isFinite(b.sortOrder) ? b.sortOrder : 0,
-    })
-    .returning();
-  return res.status(201).json({ faq: inserted[0] });
-}));
-
-app.put('/api/admin/faqs/:id', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid ID' });
-  const b = req.body || {};
-  const updated = await db
-    .update(faqs)
-    .set({
-      category: String(b.category || 'General').trim(),
-      question: String(b.question || '').trim(),
-      answer: String(b.answer || '').trim(),
-      sortOrder: Number.isFinite(b.sortOrder) ? b.sortOrder : 0,
-    })
-    .where(eq(faqs.id, id))
-    .returning();
-  return res.json({ faq: updated[0] });
-}));
-
-app.delete('/api/admin/faqs/:id', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid ID' });
-  await db.delete(faqs).where(eq(faqs.id, id));
-  return res.json({ ok: true });
-}));
-
-app.get('/api/admin/assets', requireAdmin, asyncHandler(async (_req, res) => {
-  const db = getDb();
-  if (!db) return res.json({ assets: DEFAULT_ASSETS });
-  const rows = await db.select().from(mediaAssets).orderBy(desc(mediaAssets.id));
-  return res.json({
-    assets: rows.map((r) => ({ ...r, createdAt: r.createdAt ? r.createdAt.toISOString() : null })),
-  });
-}));
-
-app.post('/api/admin/upload', requireAdmin, upload.single('file'), asyncHandler(async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
-  const fileUrl = `/uploads/${req.file.filename}`;
-  const isVideo = req.file.mimetype.startsWith('video/');
-  const title = typeof req.body?.title === 'string' && req.body.title.trim() ? req.body.title.trim() : req.file.originalname;
-  const category = typeof req.body?.category === 'string' && req.body.category.trim() ? req.body.category.trim() : 'Uploads';
-  const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
-  const isPublicAsset = req.body?.isPublicAsset === 'true' || req.body?.isPublicAsset === true;
-
-  const db = getDb();
-  if (!db) {
-    return res.status(201).json({
-      fileUrl,
-      asset: { id: Date.now(), title, assetType: isVideo ? 'video' : 'image', category, fileUrl, description, isPublicAsset, createdAt: new Date().toISOString() },
-    });
-  }
-  const inserted = await db
-    .insert(mediaAssets)
-    .values({ title, assetType: isVideo ? 'video' : 'image', category, fileUrl, description, isPublicAsset })
-    .returning();
-  return res.status(201).json({ fileUrl, asset: inserted[0] });
-}));
-
-app.delete('/api/admin/assets/:id', requireAdmin, asyncHandler(async (req, res) => {
-  const db = requireDb(res);
-  if (!db) return;
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid ID' });
-  await db.delete(mediaAssets).where(eq(mediaAssets.id, id));
-  return res.json({ ok: true });
-}));
-
-app.use((err, _req, res, _next) => {
-  console.error('Unhandled Vercel API error:', err);
-  if (res.headersSent) return;
-  if (err && (err.name === 'MulterError' || String(err.message || '').startsWith('Only JPG'))) {
-    res.status(400).json({ error: err.message || 'Invalid file upload' });
-    return;
-  }
-  res.status(500).json({ error: 'Internal server error' });
-});
-
-export default app;
+}

@@ -1,11 +1,14 @@
 import type { Request, Response, NextFunction } from 'express';
-import type { DecodedIdToken } from 'firebase-admin/auth';
-import { getAdminAuth } from '../lib/firebase-admin.ts';
+import {
+  verifyFirebaseIdToken,
+  isAuthorizedAdminEmail,
+  type VerifiedFirebaseToken,
+} from '../lib/firebase-token.ts';
 import { verifyAdminSessionToken } from '../lib/admin-auth.ts';
 import { getOrCreateUser } from '../db/repository.ts';
 
 export interface AuthRequest extends Request {
-  user?: DecodedIdToken;
+  user?: VerifiedFirebaseToken;
   dbUser?: {
     id: number;
     uid: string;
@@ -26,7 +29,7 @@ export const requireAuth = async (
 
   const token = authHeader.split('Bearer ')[1];
 
-  // 1. Verify signed server-issued Admin Bearer session token
+  // 1. Optional backward-compatible signed session token check
   const sessionPayload = verifyAdminSessionToken(token);
   if (sessionPayload) {
     req.dbUser = {
@@ -38,33 +41,37 @@ export const requireAuth = async (
     return next();
   }
 
-  // 2. Fallback: verify Firebase ID token if provided
-  let decodedToken: DecodedIdToken;
+  // 2. Cryptographically verify Google / Firebase ID token (RS256 against Google public certs)
+  let verified: VerifiedFirebaseToken;
   try {
-    decodedToken = await getAdminAuth().verifyIdToken(token);
+    verified = await verifyFirebaseIdToken(token);
   } catch (error) {
-    console.error('Error verifying auth token:', error);
+    console.error('Error verifying Firebase Gmail token:', error);
     return res.status(401).json({
-      error: 'Unauthorized: Invalid or expired session token.',
+      error: 'Unauthorized: Invalid or expired Google session. Please sign in again.',
     });
   }
 
-  req.user = decodedToken;
+  req.user = verified;
 
+  const isAdmin = verified.email_verified && isAuthorizedAdminEmail(verified.email);
   try {
-    const dbUser = await getOrCreateUser(
-      decodedToken.uid,
-      decodedToken.email || ''
-    );
-    req.dbUser = dbUser;
-    return next();
+    const dbUser = await getOrCreateUser(verified.uid, verified.email);
+    req.dbUser = {
+      ...dbUser,
+      role: isAdmin ? 'admin' : 'viewer',
+    };
   } catch (error) {
-    console.error('Database error during admin session verification:', error);
-    return res.status(503).json({
-      error:
-        'Database is not connected on this deployment. Add SQL_HOST, SQL_USER, SQL_PASSWORD, and SQL_DB_NAME in your Vercel Environment Variables (with SQL_SSL=true for remote Postgres), or sign in via the Cloud Run app URL.',
-    });
+    console.warn('Database sync fallback during Gmail login:', error);
+    req.dbUser = {
+      id: 0,
+      uid: verified.uid,
+      email: verified.email,
+      role: isAdmin ? 'admin' : 'viewer',
+    };
   }
+
+  return next();
 };
 
 export const requireAdmin = async (
@@ -75,7 +82,7 @@ export const requireAdmin = async (
   return requireAuth(req, res, () => {
     if (!req.dbUser || req.dbUser.role !== 'admin') {
       return res.status(403).json({
-        error: 'Forbidden: Admin access required',
+        error: 'Forbidden: Only authorized SALAR TECH MEDIA Gmail accounts can access the admin panel.',
       });
     }
     next();
