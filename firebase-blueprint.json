@@ -1,0 +1,328 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized CMS administrator registry entry keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Verified Gmail address of the administrator."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "maxLength": 20,
+          "description": "Assigned role."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin entry was created."
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Global studio branding, hero copy, media URLs, contact details, social links, stats, and SEO metadata.",
+      "type": "object",
+      "properties": {
+        "key": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "brandName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "logoImageUrl": { "type": "string", "maxLength": 750000 },
+        "heroHeadline": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "heroSubheadline": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "heroCtaText": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "heroVideoUrl": { "type": "string", "maxLength": 2048 },
+        "heroFallbackImage": { "type": "string", "maxLength": 750000 },
+        "whatsappNumber": { "type": "string", "maxLength": 24 },
+        "whatsappPrefill": { "type": "string", "maxLength": 500 },
+        "contactEmail": { "type": "string", "maxLength": 254 },
+        "contactPhone": { "type": "string", "maxLength": 40 },
+        "officeAddress": { "type": "string", "maxLength": 300 },
+        "socialLinks": { "type": "array", "description": "Up to 12 social link maps." },
+        "stats": { "type": "array", "description": "Up to 10 agency stat maps." },
+        "seoTitle": { "type": "string", "maxLength": 180 },
+        "seoDescription": { "type": "string", "maxLength": 500 },
+        "seoCanonical": { "type": "string", "maxLength": 500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "key",
+        "brandName",
+        "logoImageUrl",
+        "heroHeadline",
+        "heroSubheadline",
+        "heroCtaText",
+        "heroVideoUrl",
+        "heroFallbackImage",
+        "whatsappNumber",
+        "whatsappPrefill",
+        "contactEmail",
+        "contactPhone",
+        "officeAddress",
+        "socialLinks",
+        "stats",
+        "seoTitle",
+        "seoDescription",
+        "seoCanonical",
+        "updatedAt"
+      ]
+    },
+    "Service": {
+      "title": "Service",
+      "description": "Agency service offering displayed on Services and Home pages.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[a-z0-9\\-]+$" },
+        "numberLabel": { "type": "string", "minLength": 1, "maxLength": 10 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "shortDescription": { "type": "string", "maxLength": 500 },
+        "fullDescription": { "type": "string", "maxLength": 4000 },
+        "imageUrl": { "type": "string", "maxLength": 750000 },
+        "deliverables": { "type": "array", "description": "Up to 20 deliverable strings." },
+        "timeline": { "type": "string", "maxLength": 100 },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "slug",
+        "numberLabel",
+        "title",
+        "shortDescription",
+        "fullDescription",
+        "imageUrl",
+        "deliverables",
+        "timeline",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PortfolioProject": {
+      "title": "PortfolioProject",
+      "description": "Case study and portfolio showcase item.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[a-z0-9\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "clientName": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "shortDescription": { "type": "string", "maxLength": 500 },
+        "fullDescription": { "type": "string", "maxLength": 4000 },
+        "challenge": { "type": "string", "maxLength": 2000 },
+        "solution": { "type": "string", "maxLength": 2000 },
+        "imageUrl": { "type": "string", "maxLength": 750000 },
+        "videoUrl": { "type": "string", "maxLength": 2048 },
+        "deliverables": { "type": "array", "description": "Up to 20 deliverable strings." },
+        "year": { "type": "string", "maxLength": 16 },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "slug",
+        "title",
+        "clientName",
+        "category",
+        "shortDescription",
+        "fullDescription",
+        "challenge",
+        "solution",
+        "imageUrl",
+        "videoUrl",
+        "deliverables",
+        "year",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PricingPlan": {
+      "title": "PricingPlan",
+      "description": "Service pricing tier displayed on Pricing page.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "planName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "priceLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "duration": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 600 },
+        "features": { "type": "array", "description": "Up to 25 feature strings." },
+        "isHighlighted": { "type": "boolean" },
+        "isSamplePrice": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "category",
+        "planName",
+        "priceLabel",
+        "duration",
+        "description",
+        "features",
+        "isHighlighted",
+        "isSamplePrice",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Testimonial": {
+      "title": "Testimonial",
+      "description": "Client review shown on Home and About pages.",
+      "type": "object",
+      "properties": {
+        "clientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "company": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "maxLength": 120 },
+        "avatarUrl": { "type": "string", "maxLength": 750000 },
+        "service": { "type": "string", "maxLength": 120 },
+        "review": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "rating": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "clientName",
+        "company",
+        "role",
+        "avatarUrl",
+        "service",
+        "review",
+        "rating",
+        "createdAt"
+      ]
+    },
+    "ClientLogo": {
+      "title": "ClientLogo",
+      "description": "Partner or client brand logo shown in showcase strip.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "logoUrl": { "type": "string", "maxLength": 750000 },
+        "websiteUrl": { "type": "string", "maxLength": 500 },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "logoUrl", "websiteUrl", "sortOrder", "createdAt"]
+    },
+    "FaqItem": {
+      "title": "FaqItem",
+      "description": "Frequently asked question entry.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "question": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "answer": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["category", "question", "answer", "sortOrder", "createdAt"]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Brand kit, founder photo, or media upload item.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "assetType": { "type": "string", "enum": ["image", "video"], "maxLength": 16 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "fileUrl": { "type": "string", "minLength": 1, "maxLength": 750000 },
+        "description": { "type": "string", "maxLength": 600 },
+        "isPublicAsset": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "assetType",
+        "category",
+        "fileUrl",
+        "description",
+        "isPublicAsset",
+        "createdAt"
+      ]
+    },
+    "Enquiry": {
+      "title": "Enquiry",
+      "description": "Private client project inquiry containing PII (name, email, phone). Public create only; admin-only read/update/delete.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "phone": { "type": "string", "minLength": 7, "maxLength": 32 },
+        "companyName": { "type": "string", "maxLength": 140 },
+        "websiteUrl": { "type": "string", "maxLength": 500 },
+        "services": { "type": "array", "description": "1 to 12 selected service names." },
+        "budget": { "type": "string", "maxLength": 100 },
+        "timeline": { "type": "string", "maxLength": 100 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 3000 },
+        "status": {
+          "type": "string",
+          "enum": ["new", "in_review", "contacted", "archived"],
+          "maxLength": 24
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "fullName",
+        "email",
+        "phone",
+        "companyName",
+        "websiteUrl",
+        "services",
+        "budget",
+        "timeline",
+        "description",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Trusted admin UID registry (admin-only read, no client writes)."
+    },
+    "/site_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Global agency settings (public read, admin-only write)."
+    },
+    "/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/Service" },
+      "description": "Agency services catalog (public read, admin-only write)."
+    },
+    "/portfolio_projects/{projectId}": {
+      "schema": { "$ref": "#/entities/PortfolioProject" },
+      "description": "Portfolio case studies (public read, admin-only write)."
+    },
+    "/pricing_plans/{planId}": {
+      "schema": { "$ref": "#/entities/PricingPlan" },
+      "description": "Agency pricing plans (public read, admin-only write)."
+    },
+    "/testimonials/{testimonialId}": {
+      "schema": { "$ref": "#/entities/Testimonial" },
+      "description": "Client testimonials (public read, admin-only write)."
+    },
+    "/client_logos/{logoId}": {
+      "schema": { "$ref": "#/entities/ClientLogo" },
+      "description": "Client brand logos (public read, admin-only write)."
+    },
+    "/faqs/{faqId}": {
+      "schema": { "$ref": "#/entities/FaqItem" },
+      "description": "Studio FAQs (public read, admin-only write)."
+    },
+    "/media_assets/{assetId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "Uploaded studio assets (public read only if isPublicAsset == true, admin-only full access)."
+    },
+    "/enquiries/{enquiryId}": {
+      "schema": { "$ref": "#/entities/Enquiry" },
+      "description": "Private client project enquiries with PII (public create with strict validation; admin-only read, update, delete)."
+    }
+  }
+}

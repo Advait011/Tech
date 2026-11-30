@@ -11,7 +11,7 @@ export interface AgencyStat {
 }
 
 export interface SiteSettingsDTO {
-  id: number;
+  id: string | number;
   key: string;
   brandName: string;
   logoImageUrl: string;
@@ -33,7 +33,7 @@ export interface SiteSettingsDTO {
 }
 
 export interface ServiceDTO {
-  id: number;
+  id: string | number;
   slug: string;
   numberLabel: string;
   title: string;
@@ -46,7 +46,7 @@ export interface ServiceDTO {
 }
 
 export interface PortfolioProjectDTO {
-  id: number;
+  id: string | number;
   slug: string;
   title: string;
   clientName: string;
@@ -63,7 +63,7 @@ export interface PortfolioProjectDTO {
 }
 
 export interface PricingPlanDTO {
-  id: number;
+  id: string | number;
   category: string;
   planName: string;
   priceLabel: string;
@@ -76,7 +76,7 @@ export interface PricingPlanDTO {
 }
 
 export interface TestimonialDTO {
-  id: number;
+  id: string | number;
   clientName: string;
   company: string;
   role: string;
@@ -88,7 +88,7 @@ export interface TestimonialDTO {
 }
 
 export interface ClientLogoDTO {
-  id: number;
+  id: string | number;
   name: string;
   logoUrl: string;
   websiteUrl: string;
@@ -96,7 +96,7 @@ export interface ClientLogoDTO {
 }
 
 export interface FaqDTO {
-  id: number;
+  id: string | number;
   category: string;
   question: string;
   answer: string;
@@ -104,7 +104,7 @@ export interface FaqDTO {
 }
 
 export interface EnquiryDTO {
-  id: number;
+  id: string | number;
   fullName: string;
   email: string;
   phone: string;
@@ -119,7 +119,7 @@ export interface EnquiryDTO {
 }
 
 export interface MediaAssetDTO {
-  id: number;
+  id: string | number;
   title: string;
   assetType: string;
   category: string;

@@ -1,6 +1,7 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { ArrowRight, Check, Loader2, Mail, MessageCircle } from 'lucide-react';
 import { useCms } from '../context/CmsContext';
+import { submitEnquiryToFirestore } from '../lib/firestore-cms';
 
 interface ContactSectionProps {
   initialService?: string;
@@ -50,7 +51,7 @@ export function ContactSection({ initialService = '' }: ContactSectionProps) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
-  const [submittedId, setSubmittedId] = useState<number | null>(null);
+  const [submittedId, setSubmittedId] = useState<string | number | null>(null);
 
   useEffect(() => {
     if (initialService && !selectedServices.includes(initialService)) {
@@ -89,26 +90,18 @@ export function ContactSection({ initialService = '' }: ContactSectionProps) {
 
     setSubmitting(true);
     try {
-      const res = await fetch('/api/enquiries', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          fullName,
-          email,
-          phone,
-          companyName,
-          websiteUrl,
-          services: selectedServices,
-          budget,
-          timeline,
-          description,
-        }),
+      const created = await submitEnquiryToFirestore({
+        fullName,
+        email,
+        phone,
+        companyName,
+        websiteUrl,
+        services: selectedServices,
+        budget,
+        timeline,
+        description,
       });
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || 'Could not submit your enquiry.');
-      }
-      setSubmittedId(json.enquiry?.id ?? Date.now());
+      setSubmittedId(created.id);
     } catch (err: unknown) {
       setServerError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
     } finally {

@@ -5,12 +5,12 @@ import { useCms } from '../context/CmsContext';
 
 export function FAQ() {
   const { data } = useCms();
-  const [openIds, setOpenIds] = useState<number[]>(() =>
+  const [openIds, setOpenIds] = useState<(string | number)[]>(() =>
     data.faqs[0] ? [data.faqs[0].id] : []
   );
   const [allowMultiple, setAllowMultiple] = useState(false);
 
-  const toggle = (id: number) => {
+  const toggle = (id: string | number) => {
     setOpenIds((prev) => {
       if (prev.includes(id)) {
         return prev.filter((item) => item !== id);

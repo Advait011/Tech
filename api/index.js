@@ -131,32 +131,290 @@ async function verifyFirebaseIdToken(token) {
 }
 
 // ===================================================
-// LAZY POSTGRESQL POOL (parameterized SQL via pg)
+// LAZY POSTGRESQL POOL (supports Vercel Storage POSTGRES_URL,
+// Neon/Supabase DATABASE_URL, or SQL_HOST/SQL_USER/SQL_PASSWORD)
 // ===================================================
+function hasDatabaseConfig() {
+  return Boolean(
+    process.env.POSTGRES_URL ||
+      process.env.POSTGRES_PRISMA_URL ||
+      process.env.DATABASE_URL ||
+      process.env.SQL_HOST
+  );
+}
+
+async function ensureSchemaAndSeed(pool) {
+  if (globalThis._salarVercelSchemaReady) return;
+  if (!globalThis._salarVercelSchemaPromise) {
+    globalThis._salarVercelSchemaPromise = (async () => {
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS users (
+          id SERIAL PRIMARY KEY,
+          uid TEXT NOT NULL UNIQUE,
+          email TEXT NOT NULL,
+          role TEXT NOT NULL DEFAULT 'viewer',
+          created_at TIMESTAMP DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS site_settings (
+          id SERIAL PRIMARY KEY,
+          key TEXT NOT NULL UNIQUE,
+          brand_name TEXT NOT NULL,
+          logo_image_url TEXT NOT NULL DEFAULT '',
+          hero_headline TEXT NOT NULL,
+          hero_subheadline TEXT NOT NULL,
+          hero_cta_text TEXT NOT NULL,
+          hero_video_url TEXT NOT NULL DEFAULT '',
+          hero_fallback_image TEXT NOT NULL,
+          whatsapp_number TEXT NOT NULL DEFAULT '',
+          whatsapp_prefill TEXT NOT NULL,
+          contact_email TEXT NOT NULL,
+          contact_phone TEXT NOT NULL DEFAULT '',
+          office_address TEXT NOT NULL,
+          social_links_json TEXT NOT NULL,
+          stats_json TEXT NOT NULL,
+          seo_title TEXT NOT NULL,
+          seo_description TEXT NOT NULL,
+          seo_canonical TEXT NOT NULL DEFAULT '',
+          updated_at TIMESTAMP DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS services (
+          id SERIAL PRIMARY KEY,
+          slug TEXT NOT NULL UNIQUE,
+          number_label TEXT NOT NULL,
+          title TEXT NOT NULL,
+          short_description TEXT NOT NULL,
+          full_description TEXT NOT NULL,
+          image_url TEXT NOT NULL,
+          deliverables_json TEXT NOT NULL,
+          timeline TEXT NOT NULL,
+          sort_order INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS portfolio_projects (
+          id SERIAL PRIMARY KEY,
+          slug TEXT NOT NULL UNIQUE,
+          title TEXT NOT NULL,
+          client_name TEXT NOT NULL,
+          category TEXT NOT NULL,
+          short_description TEXT NOT NULL,
+          full_description TEXT NOT NULL,
+          challenge TEXT NOT NULL,
+          solution TEXT NOT NULL,
+          image_url TEXT NOT NULL,
+          video_url TEXT NOT NULL DEFAULT '',
+          deliverables_json TEXT NOT NULL,
+          year TEXT NOT NULL,
+          sort_order INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS pricing_plans (
+          id SERIAL PRIMARY KEY,
+          category TEXT NOT NULL,
+          plan_name TEXT NOT NULL,
+          price_label TEXT NOT NULL,
+          duration TEXT NOT NULL,
+          description TEXT NOT NULL,
+          features_json TEXT NOT NULL,
+          is_highlighted BOOLEAN NOT NULL DEFAULT FALSE,
+          is_sample_price BOOLEAN NOT NULL DEFAULT TRUE,
+          sort_order INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS testimonials (
+          id SERIAL PRIMARY KEY,
+          client_name TEXT NOT NULL,
+          company TEXT NOT NULL,
+          role TEXT NOT NULL DEFAULT '',
+          avatar_url TEXT NOT NULL DEFAULT '',
+          service TEXT NOT NULL,
+          review TEXT NOT NULL,
+          rating INTEGER NOT NULL DEFAULT 5,
+          created_at TIMESTAMP DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS client_logos (
+          id SERIAL PRIMARY KEY,
+          name TEXT NOT NULL,
+          logo_url TEXT NOT NULL DEFAULT '',
+          website_url TEXT NOT NULL DEFAULT '',
+          sort_order INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS faqs (
+          id SERIAL PRIMARY KEY,
+          category TEXT NOT NULL,
+          question TEXT NOT NULL,
+          answer TEXT NOT NULL,
+          sort_order INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS enquiries (
+          id SERIAL PRIMARY KEY,
+          full_name TEXT NOT NULL,
+          email TEXT NOT NULL,
+          phone TEXT NOT NULL,
+          company_name TEXT NOT NULL DEFAULT '',
+          website_url TEXT NOT NULL DEFAULT '',
+          services_json TEXT NOT NULL,
+          budget TEXT NOT NULL,
+          timeline TEXT NOT NULL,
+          description TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'new',
+          created_at TIMESTAMP DEFAULT NOW()
+        );
+        CREATE TABLE IF NOT EXISTS media_assets (
+          id SERIAL PRIMARY KEY,
+          title TEXT NOT NULL,
+          asset_type TEXT NOT NULL,
+          category TEXT NOT NULL,
+          file_url TEXT NOT NULL,
+          description TEXT NOT NULL DEFAULT '',
+          is_public_asset BOOLEAN NOT NULL DEFAULT FALSE,
+          created_at TIMESTAMP DEFAULT NOW()
+        );
+      `);
+
+      // Seed defaults once if tables are empty
+      const sCount = await pool.query("SELECT id FROM site_settings WHERE key = 'main' LIMIT 1");
+      if (sCount.rows.length === 0) {
+        await pool.query(
+          `INSERT INTO site_settings (
+            key, brand_name, logo_image_url, hero_headline, hero_subheadline,
+            hero_cta_text, hero_video_url, hero_fallback_image, whatsapp_number,
+            whatsapp_prefill, contact_email, contact_phone, office_address,
+            social_links_json, stats_json, seo_title, seo_description, seo_canonical
+          ) VALUES ('main',$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+          ON CONFLICT (key) DO NOTHING`,
+          [
+            DEFAULT_SETTINGS.brandName,
+            DEFAULT_SETTINGS.logoImageUrl,
+            DEFAULT_SETTINGS.heroHeadline,
+            DEFAULT_SETTINGS.heroSubheadline,
+            DEFAULT_SETTINGS.heroCtaText,
+            DEFAULT_SETTINGS.heroVideoUrl,
+            DEFAULT_SETTINGS.heroFallbackImage,
+            DEFAULT_SETTINGS.whatsappNumber,
+            DEFAULT_SETTINGS.whatsappPrefill,
+            DEFAULT_SETTINGS.contactEmail,
+            DEFAULT_SETTINGS.contactPhone,
+            DEFAULT_SETTINGS.officeAddress,
+            JSON.stringify(DEFAULT_SETTINGS.socialLinks),
+            JSON.stringify(DEFAULT_SETTINGS.stats),
+            DEFAULT_SETTINGS.seoTitle,
+            DEFAULT_SETTINGS.seoDescription,
+            DEFAULT_SETTINGS.seoCanonical,
+          ]
+        );
+      }
+
+      const svcCount = await pool.query('SELECT id FROM services LIMIT 1');
+      if (svcCount.rows.length === 0) {
+        for (const s of DEFAULT_SERVICES) {
+          await pool.query(
+            `INSERT INTO services (slug, number_label, title, short_description, full_description, image_url, deliverables_json, timeline, sort_order)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (slug) DO NOTHING`,
+            [s.slug, s.numberLabel, s.title, s.shortDescription, s.fullDescription, s.imageUrl, JSON.stringify(s.deliverables), s.timeline, s.sortOrder]
+          );
+        }
+      }
+
+      const projCount = await pool.query('SELECT id FROM portfolio_projects LIMIT 1');
+      if (projCount.rows.length === 0) {
+        for (const p of DEFAULT_PROJECTS) {
+          await pool.query(
+            `INSERT INTO portfolio_projects (slug, title, client_name, category, short_description, full_description, challenge, solution, image_url, video_url, deliverables_json, year, sort_order)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (slug) DO NOTHING`,
+            [p.slug, p.title, p.clientName, p.category, p.shortDescription, p.fullDescription, p.challenge, p.solution, p.imageUrl, p.videoUrl, JSON.stringify(p.deliverables), p.year, p.sortOrder]
+          );
+        }
+      }
+
+      const priceCount = await pool.query('SELECT id FROM pricing_plans LIMIT 1');
+      if (priceCount.rows.length === 0) {
+        for (const p of DEFAULT_PRICING) {
+          await pool.query(
+            `INSERT INTO pricing_plans (category, plan_name, price_label, duration, description, features_json, is_highlighted, is_sample_price, sort_order)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+            [p.category, p.planName, p.priceLabel, p.duration, p.description, JSON.stringify(p.features), p.isHighlighted, p.isSamplePrice, p.sortOrder]
+          );
+        }
+      }
+
+      const testCount = await pool.query('SELECT id FROM testimonials LIMIT 1');
+      if (testCount.rows.length === 0) {
+        for (const t of DEFAULT_TESTIMONIALS) {
+          await pool.query(
+            `INSERT INTO testimonials (client_name, company, role, avatar_url, service, review, rating)
+             VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+            [t.clientName, t.company, t.role, t.avatarUrl, t.service, t.review, t.rating]
+          );
+        }
+      }
+
+      const faqCount = await pool.query('SELECT id FROM faqs LIMIT 1');
+      if (faqCount.rows.length === 0) {
+        for (const f of DEFAULT_FAQS) {
+          await pool.query(
+            `INSERT INTO faqs (category, question, answer, sort_order) VALUES ($1,$2,$3,$4)`,
+            [f.category, f.question, f.answer, f.sortOrder]
+          );
+        }
+      }
+
+      const assetCount = await pool.query('SELECT id FROM media_assets LIMIT 1');
+      if (assetCount.rows.length === 0) {
+        for (const a of DEFAULT_ASSETS) {
+          await pool.query(
+            `INSERT INTO media_assets (title, asset_type, category, file_url, description, is_public_asset)
+             VALUES ($1,$2,$3,$4,$5,$6)`,
+            [a.title, a.assetType, a.category, a.fileUrl, a.description, a.isPublicAsset]
+          );
+        }
+      }
+
+      globalThis._salarVercelSchemaReady = true;
+    })().catch((err) => {
+      globalThis._salarVercelSchemaPromise = null;
+      throw err;
+    });
+  }
+  await globalThis._salarVercelSchemaPromise;
+}
+
 async function getPool() {
-  if (!process.env.SQL_HOST) return null;
+  if (!hasDatabaseConfig()) return null;
   if (!globalThis._salarVercelPgPool) {
     const pgMod = await import('pg');
     const Pool = pgMod.Pool || pgMod.default?.Pool;
-    const host = process.env.SQL_HOST;
-    const isUnixSocket = Boolean(host && host.startsWith('/'));
-    const useSsl =
-      process.env.SQL_SSL === 'true' || (!isUnixSocket && process.env.SQL_SSL !== 'false');
+    const connectionString =
+      process.env.POSTGRES_URL ||
+      process.env.POSTGRES_PRISMA_URL ||
+      process.env.DATABASE_URL;
 
-    globalThis._salarVercelPgPool = new Pool({
-      host,
-      port: process.env.SQL_PORT ? Number(process.env.SQL_PORT) : undefined,
-      user: process.env.SQL_USER,
-      password: process.env.SQL_PASSWORD,
-      database: process.env.SQL_DB_NAME,
-      ssl: useSsl ? { rejectUnauthorized: false } : undefined,
-      max: 3,
-      connectionTimeoutMillis: 10000,
-    });
+    if (connectionString) {
+      globalThis._salarVercelPgPool = new Pool({
+        connectionString,
+        ssl: connectionString.includes('localhost') ? undefined : { rejectUnauthorized: false },
+        max: 3,
+        connectionTimeoutMillis: 10000,
+      });
+    } else {
+      const host = process.env.SQL_HOST;
+      const isUnixSocket = Boolean(host && host.startsWith('/'));
+      const useSsl =
+        process.env.SQL_SSL === 'true' || (!isUnixSocket && process.env.SQL_SSL !== 'false');
+
+      globalThis._salarVercelPgPool = new Pool({
+        host,
+        port: process.env.SQL_PORT ? Number(process.env.SQL_PORT) : undefined,
+        user: process.env.SQL_USER,
+        password: process.env.SQL_PASSWORD,
+        database: process.env.SQL_DB_NAME,
+        ssl: useSsl ? { rejectUnauthorized: false } : undefined,
+        max: 3,
+        connectionTimeoutMillis: 10000,
+      });
+    }
+
     globalThis._salarVercelPgPool.on('error', (err) => {
       console.error('SQL pool error:', err);
     });
   }
+  await ensureSchemaAndSeed(globalThis._salarVercelPgPool);
   return globalThis._salarVercelPgPool;
 }
 
@@ -426,6 +684,9 @@ function sanitizeUrl(url) {
   const trimmed = String(url || '').trim();
   if (!trimmed) return '';
   if (trimmed.startsWith('/')) return trimmed;
+  if (/^data:image\/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) {
+    return trimmed;
+  }
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
@@ -620,7 +881,7 @@ async function requirePool(res) {
   if (!pool) {
     sendJson(res, 503, {
       error:
-        'PostgreSQL is not connected on Vercel yet. Add SQL_HOST, SQL_USER, SQL_PASSWORD, SQL_DB_NAME, and SQL_SSL=true in Vercel Environment Variables to persist CMS changes.',
+        'No PostgreSQL database connected on Vercel yet. Open Vercel → Your Project → Storage → Create Database (Neon Postgres, Free), connect it to this project, and redeploy. All tables are created automatically.',
     });
     return null;
   }
@@ -823,7 +1084,7 @@ export default async function handler(req, res) {
       return sendJson(res, 200, {
         ok: true,
         authMode: 'gmail',
-        dbConfigured: Boolean(process.env.SQL_HOST),
+        dbConfigured: hasDatabaseConfig(),
         runtime: 'vercel-zero-dep',
       });
     }
@@ -1045,18 +1306,28 @@ export default async function handler(req, res) {
             error: 'Only JPG, PNG, WebP, GIF, MP4, and WebM files are allowed.',
           });
         }
-        if (!fs.existsSync(UPLOADS_DIR)) {
-          fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-        }
-        const filename = `${crypto.randomUUID()}${ext}`;
-        const destPath = path.resolve(UPLOADS_DIR, filename);
-        if (!destPath.startsWith(UPLOADS_DIR + path.sep)) {
-          return sendJson(res, 400, { error: 'Invalid upload destination' });
-        }
-        fs.writeFileSync(destPath, file.buffer);
 
-        const fileUrl = `/uploads/${filename}`;
-        const assetType = file.mimetype.startsWith('video/') ? 'video' : 'image';
+        const isImage = file.mimetype.startsWith('image/');
+        const assetType = isImage ? 'image' : 'video';
+        let fileUrl;
+
+        // On Vercel serverless, store images <= 3MB as durable base64 data URLs in PostgreSQL
+        // so uploaded logos, portraits, and portfolio thumbnails survive cold starts.
+        if (process.env.VERCEL && isImage && file.buffer.length <= 3 * 1024 * 1024) {
+          fileUrl = `data:${file.mimetype};base64,${file.buffer.toString('base64')}`;
+        } else {
+          if (!fs.existsSync(UPLOADS_DIR)) {
+            fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+          }
+          const filename = `${crypto.randomUUID()}${ext}`;
+          const destPath = path.resolve(UPLOADS_DIR, filename);
+          if (!destPath.startsWith(UPLOADS_DIR + path.sep)) {
+            return sendJson(res, 400, { error: 'Invalid upload destination' });
+          }
+          fs.writeFileSync(destPath, file.buffer);
+          fileUrl = `/uploads/${filename}`;
+        }
+
         const title = fields.title?.trim() || file.originalname;
         const category = fields.category?.trim() || 'Uploads';
         const description = fields.description?.trim() || '';

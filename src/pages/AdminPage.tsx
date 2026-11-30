@@ -14,6 +14,7 @@ import { useAuth } from '../context/AuthContext';
 import { useCms } from '../context/CmsContext';
 import { useRouter } from '../hooks/useRouter';
 import { usePageSeo } from '../hooks/usePageSeo';
+import { executeFirestoreAdminRequest } from '../lib/firestore-cms';
 import type {
   AgencyStat,
   EnquiryDTO,
@@ -189,16 +190,8 @@ export function AdminPage() {
   const authFetch = useCallback(
     async (url: string, options: RequestInit = {}) => {
       const token = await getToken();
-      if (!token) throw new Error('Authentication required');
-      const headers = new Headers(options.headers);
-      headers.set('Authorization', `Bearer ${token}`);
-      if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {
-        headers.set('Content-Type', 'application/json');
-      }
-      const res = await fetch(url, { ...options, headers });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'Request failed');
-      return json;
+      if (!token) throw new Error('Authentication required. Please sign in with Gmail.');
+      return executeFirestoreAdminRequest(url, options);
     },
     [getToken]
   );
@@ -210,8 +203,8 @@ export function AdminPage() {
         authFetch('/api/admin/enquiries'),
         authFetch('/api/admin/assets'),
       ]);
-      setEnquiries(enqRes.enquiries || []);
-      setAllAssets(assetRes.assets || []);
+      setEnquiries((enqRes.enquiries as EnquiryDTO[]) || []);
+      setAllAssets((assetRes.assets as MediaAssetDTO[]) || []);
     } catch (err) {
       console.error('Admin private fetch error:', err);
     }
@@ -242,10 +235,10 @@ export function AdminPage() {
         method: 'POST',
         body: formData,
       });
-      onUploaded(res.fileUrl);
+      onUploaded(String(res.fileUrl || ''));
       await loadAdminPrivateData();
       await refresh();
-      flashNotice('Media uploaded successfully.');
+      flashNotice('Media uploaded to Firebase successfully.');
     } catch (err: unknown) {
       setErrMsg(err instanceof Error ? err.message : 'File upload failed.');
     } finally {
@@ -281,7 +274,7 @@ export function AdminPage() {
         }),
       });
       await refresh();
-      flashNotice('Site settings saved to PostgreSQL.');
+      flashNotice('Site settings saved to Firebase.');
     } catch (err: unknown) {
       setErrMsg(err instanceof Error ? err.message : 'Failed to save settings.');
     } finally {

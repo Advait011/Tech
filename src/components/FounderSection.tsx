@@ -12,7 +12,9 @@ export function FounderSection() {
   // If the admin uploads a custom portrait under category "Founder", use the newest one automatically
   const uploadedFounderAsset = [...data.assets]
     .filter((asset) => asset.category.toLowerCase() === 'founder' && Boolean(asset.fileUrl))
-    .sort((a, b) => b.id - a.id)[0];
+    .sort((a, b) =>
+      String(b.createdAt || b.id).localeCompare(String(a.createdAt || a.id))
+    )[0];
   const portraitSrc = uploadedFounderAsset?.fileUrl || defaultFounderPortrait;
 
   const handleStartConversation = () => {

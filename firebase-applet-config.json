@@ -3,6 +3,7 @@
   "appId": "1:350838975243:web:7998de4760690af57f500e",
   "apiKey": "AIzaSyAFLOlpxJW0DTwpmn87qeBlZ2jxg23WbGw",
   "authDomain": "phat-builder-fq7xb.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-brandyfy-204ea237-41be-4a9a-ace9-a613b3009f2a",
   "storageBucket": "phat-builder-fq7xb.firebasestorage.app",
   "messagingSenderId": "350838975243",
   "measurementId": "",
