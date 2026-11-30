@@ -149,7 +149,7 @@ app.get('/sitemap.xml', async (req, res) => {
 // ===================================================
 // PUBLIC API ROUTES
 // ===================================================
-app.get('/api/health', (_req, res) => {
+app.get(['/api', '/api/index', '/api/health'], (_req, res) => {
   res.json({
     ok: true,
     dbConfigured: Boolean(process.env.SQL_HOST),
@@ -603,6 +603,15 @@ app.delete('/api/admin/assets/:id', requireAdmin, async (req, res) => {
     res.json({ ok: true });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : 'Failed to delete asset';
+    res.status(500).json({ error: msg });
+  }
+});
+
+// Global JSON error handler so unhandled route/upload errors return clean JSON
+app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error('Unhandled API error:', err);
+  const msg = err instanceof Error ? err.message : 'Internal server error';
+  if (!res.headersSent) {
     res.status(500).json({ error: msg });
   }
 });
