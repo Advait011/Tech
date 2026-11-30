@@ -260,7 +260,7 @@ service cloud.firestore {
     // Global Site Settings (public showcase read; admin-only write)
     match /site_settings/{settingId} {
       allow get: if isValidId(settingId);
-      allow list: if resource.data.key == 'main' || isBootstrappedAdmin();
+      allow list: if true;
       allow create: if isVerifiedEmail() && isValidId(settingId) && isValidSiteSettings(incoming()) &&
         incoming().updatedAt == request.time && isAdmin();
       allow update: if isVerifiedEmail() && isValidId(settingId) && isValidSiteSettings(incoming()) &&
@@ -278,7 +278,7 @@ service cloud.firestore {
     // Services Catalog (public read; admin-only write)
     match /services/{serviceId} {
       allow get: if isValidId(serviceId);
-      allow list: if resource.data.slug is string;
+      allow list: if true;
       allow create: if isVerifiedEmail() && isValidId(serviceId) && isValidService(incoming()) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time && isAdmin();
@@ -295,7 +295,7 @@ service cloud.firestore {
     // Portfolio Projects (public read; admin-only write)
     match /portfolio_projects/{projectId} {
       allow get: if isValidId(projectId);
-      allow list: if resource.data.slug is string;
+      allow list: if true;
       allow create: if isVerifiedEmail() && isValidId(projectId) && isValidProject(incoming()) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time && isAdmin();
@@ -313,7 +313,7 @@ service cloud.firestore {
     // Pricing Plans (public read; admin-only write)
     match /pricing_plans/{planId} {
       allow get: if isValidId(planId);
-      allow list: if resource.data.planName is string;
+      allow list: if true;
       allow create: if isVerifiedEmail() && isValidId(planId) && isValidPricingPlan(incoming()) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time && isAdmin();
@@ -330,7 +330,7 @@ service cloud.firestore {
     // Testimonials (public read; admin-only write)
     match /testimonials/{testimonialId} {
       allow get: if isValidId(testimonialId);
-      allow list: if resource.data.clientName is string;
+      allow list: if true;
       allow create: if isVerifiedEmail() && isValidId(testimonialId) && isValidTestimonial(incoming()) &&
         incoming().createdAt == request.time && isAdmin();
       allow update: if isVerifiedEmail() && isValidId(testimonialId) && isValidTestimonial(incoming()) &&
@@ -344,7 +344,7 @@ service cloud.firestore {
     // Client Logos (public read; admin-only write)
     match /client_logos/{logoId} {
       allow get: if isValidId(logoId);
-      allow list: if resource.data.name is string;
+      allow list: if true;
       allow create: if isVerifiedEmail() && isValidId(logoId) && isValidClientLogo(incoming()) &&
         incoming().createdAt == request.time && isAdmin();
       allow update: if isVerifiedEmail() && isValidId(logoId) && isValidClientLogo(incoming()) &&
@@ -358,7 +358,7 @@ service cloud.firestore {
     // FAQs (public read; admin-only write)
     match /faqs/{faqId} {
       allow get: if isValidId(faqId);
-      allow list: if resource.data.question is string;
+      allow list: if true;
       allow create: if isVerifiedEmail() && isValidId(faqId) && isValidFaq(incoming()) &&
         incoming().createdAt == request.time && isAdmin();
       allow update: if isVerifiedEmail() && isValidId(faqId) && isValidFaq(incoming()) &&

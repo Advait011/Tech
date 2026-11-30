@@ -242,26 +242,39 @@ async function compressImageToDataUrl(file: File): Promise<string> {
 // PUBLIC FIRESTORE READS & BOOTSTRAP
 // ===================================================
 export async function fetchFirestoreBootstrap(): Promise<BootstrapPayload> {
-  try {
-    const [
-      settingsSnap,
-      servicesSnap,
-      projectsSnap,
-      pricingSnap,
-      testimonialsSnap,
-      logosSnap,
-      faqsSnap,
-      assetsSnap,
-    ] = await Promise.all([
-      getDoc(doc(db, 'site_settings', 'main')),
-      getDocs(collection(db, 'services')),
-      getDocs(collection(db, 'portfolio_projects')),
-      getDocs(collection(db, 'pricing_plans')),
-      getDocs(collection(db, 'testimonials')),
-      getDocs(collection(db, 'client_logos')),
-      getDocs(collection(db, 'faqs')),
-      getDocs(query(collection(db, 'media_assets'), where('isPublicAsset', '==', true))),
-    ]);
+  const safeRead = async <T,>(
+    op: OperationType,
+    path: string,
+    fn: () => Promise<T>
+  ): Promise<T> => {
+    try {
+      return await fn();
+    } catch (error) {
+      handleFirestoreError(error, op, path);
+    }
+  };
+
+  const [
+    settingsSnap,
+    servicesSnap,
+    projectsSnap,
+    pricingSnap,
+    testimonialsSnap,
+    logosSnap,
+    faqsSnap,
+    assetsSnap,
+  ] = await Promise.all([
+    safeRead(OperationType.GET, 'site_settings/main', () => getDoc(doc(db, 'site_settings', 'main'))),
+    safeRead(OperationType.LIST, 'services', () => getDocs(collection(db, 'services'))),
+    safeRead(OperationType.LIST, 'portfolio_projects', () => getDocs(collection(db, 'portfolio_projects'))),
+    safeRead(OperationType.LIST, 'pricing_plans', () => getDocs(collection(db, 'pricing_plans'))),
+    safeRead(OperationType.LIST, 'testimonials', () => getDocs(collection(db, 'testimonials'))),
+    safeRead(OperationType.LIST, 'client_logos', () => getDocs(collection(db, 'client_logos'))),
+    safeRead(OperationType.LIST, 'faqs', () => getDocs(collection(db, 'faqs'))),
+    safeRead(OperationType.LIST, 'media_assets', () =>
+      getDocs(query(collection(db, 'media_assets'), where('isPublicAsset', '==', true)))
+    ),
+  ]);
 
     const settings: SiteSettingsDTO = settingsSnap.exists()
       ? {
@@ -428,19 +441,16 @@ export async function fetchFirestoreBootstrap(): Promise<BootstrapPayload> {
           })
         : FALLBACK_BOOTSTRAP.assets;
 
-    return {
-      settings,
-      services,
-      projects,
-      pricing,
-      testimonials,
-      clientLogos,
-      faqs,
-      assets,
-    };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, 'site_settings/main');
-  }
+  return {
+    settings,
+    services,
+    projects,
+    pricing,
+    testimonials,
+    clientLogos,
+    faqs,
+    assets,
+  };
 }
 
 // ===================================================
