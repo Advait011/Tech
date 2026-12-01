@@ -93,6 +93,8 @@ export function AdminPage() {
   const [seoTitle, setSeoTitle] = useState(data.settings.seoTitle);
   const [seoDescription, setSeoDescription] = useState(data.settings.seoDescription);
   const [seoCanonical, setSeoCanonical] = useState(data.settings.seoCanonical);
+  const [founderNameInput, setFounderNameInput] = useState('');
+  const [coFounderNameInput, setCoFounderNameInput] = useState('');
 
   // Quick-add form states
   const [newProject, setNewProject] = useState({
@@ -641,40 +643,96 @@ export function AdminPage() {
                   </div>
                 </div>
 
-                {/* Founder Portrait Upload */}
-                <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                {/* Founders Section Portraits (Founder & Co-Founder) */}
+                <div className="pt-4 border-t border-white/10 space-y-4">
                   <div>
                     <p className="text-xs font-semibold text-[#A5FF00] uppercase tracking-wider">
-                      Founder Section Portrait
+                      Founders Section Portraits (Founder &amp; Co-Founder)
                     </p>
                     <p className="mt-1 text-xs text-[#A0A0A0]">
-                      Upload a custom portrait image to display immediately in the Meet The Founder section on the Home &amp; About pages.
+                      Upload custom portrait photos (and optional display names) for the Meet The Founders section on the Home &amp; About pages.
                     </p>
                   </div>
-                  <label className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-white/15 hover:border-[#A5FF00] text-xs font-semibold text-white cursor-pointer shrink-0">
-                    <Upload className="w-3.5 h-3.5 text-[#A5FF00]" />
-                    <span>Upload Founder Photo</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) =>
-                        handleFileUpload(
-                          e,
-                          async () => {
-                            await refresh();
-                            flashNotice('Founder portrait updated.');
-                          },
-                          {
-                            title: 'Founder Portrait',
-                            category: 'Founder',
-                            description: 'Founder headshot displayed in Meet The Founder section',
-                            isPublicAsset: true,
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {/* Founder Card */}
+                    <div className="rounded-xl bg-[#080808] border border-white/10 p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#A5FF00]">
+                          Founder &amp; Creative Director
+                        </span>
+                      </div>
+                      <input
+                        value={founderNameInput}
+                        onChange={(e) => setFounderNameInput(e.target.value)}
+                        placeholder="Founder display name (optional)"
+                        className={inputCls}
+                      />
+                      <label className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-white/15 hover:border-[#A5FF00] text-xs font-semibold text-white cursor-pointer">
+                        <Upload className="w-3.5 h-3.5 text-[#A5FF00]" />
+                        <span>Upload Founder Photo</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) =>
+                            handleFileUpload(
+                              e,
+                              async () => {
+                                await refresh();
+                                flashNotice('Founder portrait updated.');
+                              },
+                              {
+                                title: founderNameInput.trim() || 'Founder Portrait',
+                                category: 'Founder',
+                                description: 'Founder headshot displayed in Meet The Founders section',
+                                isPublicAsset: true,
+                              }
+                            )
                           }
-                        )
-                      }
-                    />
-                  </label>
+                        />
+                      </label>
+                    </div>
+
+                    {/* Co-Founder Card */}
+                    <div className="rounded-xl bg-[#080808] border border-white/10 p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#A5FF00]">
+                          Co-Founder &amp; Technical Director
+                        </span>
+                      </div>
+                      <input
+                        value={coFounderNameInput}
+                        onChange={(e) => setCoFounderNameInput(e.target.value)}
+                        placeholder="Co-Founder display name (optional)"
+                        className={inputCls}
+                      />
+                      <label className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-white/15 hover:border-[#A5FF00] text-xs font-semibold text-white cursor-pointer">
+                        <Upload className="w-3.5 h-3.5 text-[#A5FF00]" />
+                        <span>Upload Co-Founder Photo</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) =>
+                            handleFileUpload(
+                              e,
+                              async () => {
+                                await refresh();
+                                flashNotice('Co-Founder portrait updated.');
+                              },
+                              {
+                                title: coFounderNameInput.trim() || 'Co-Founder Portrait',
+                                category: 'Co-Founder',
+                                description: 'Co-Founder headshot displayed in Meet The Founders section',
+                                isPublicAsset: true,
+                              }
+                            )
+                          }
+                        />
+                      </label>
+                    </div>
+                  </div>
                 </div>
 
                 {/* Configurable Global Reach Stats */}
